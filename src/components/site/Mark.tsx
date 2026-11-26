@@ -1,35 +1,104 @@
+import type { CSSProperties } from "react";
+import { markShapes, type MarkKind, type Tone } from "@/lib/marks";
+
 /**
- * the mark: a tiny table. a header row and two body rows, all the same width, fading as they
- * go down (hi → mute → line-2). the body rows are split into a key cell and a value cell, so it
- * reads as a table and never as a menu icon. java.lang.everything's mark is three layers
- * narrowing; this one is three rows. never recolour it, never light all three.
+ * the marks sit on a three by three dot grid (src/lib/marks.ts).
+ * sql: an ink header, the row the query selected lit in the book colour, and a faint row it left
+ * alone. the series mark (nine dots, each row smaller) never takes a colour.
  */
-export function Mark({ size = 14, className }: { size?: number; className?: string }) {
+const BOOK: MarkKind = "sql";
+const PREFIX = "select * from ";
+
+const tones: Record<Tone, string> = { ink: "currentColor", faint: "var(--line-2)", book: "var(--book)" };
+
+export function Mark({
+  size = 20,
+  kind = BOOK,
+  className,
+  style,
+}: {
+  size?: number;
+  kind?: MarkKind;
+  className?: string;
+  style?: CSSProperties;
+}) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 14 14"
+      viewBox="0 0 16 16"
       aria-hidden
+      focusable="false"
       className={className}
-      shapeRendering="crispEdges"
+      style={{ color: "var(--hi)", flex: "none", display: "block", ...style }}
     >
-      <rect x="0" y="1" width="14" height="4" fill="var(--hi)" />
-      <rect x="0" y="7" width="4" height="2" fill="var(--mute)" />
-      <rect x="5" y="7" width="9" height="2" fill="var(--mute)" />
-      <rect x="0" y="11" width="4" height="2" fill="var(--line-2)" />
-      <rect x="5" y="11" width="9" height="2" fill="var(--line-2)" />
+      {markShapes(kind).map((s, i) =>
+        s.t === "dot" ? (
+          <circle key={i} cx={s.cx} cy={s.cy} r={s.r} fill={tones[s.tone]} />
+        ) : s.t === "pill" ? (
+          <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.h / 2} fill={tones[s.tone]} />
+        ) : (
+          <path key={i} d={`M${s.x1} ${s.y1}L${s.x2} ${s.y2}`} stroke={tones[s.tone]} strokeWidth={s.w} strokeLinecap="round" />
+        ),
+      )}
     </svg>
   );
 }
 
-export function Wordmark({ className }: { className?: string }) {
+/**
+ * the wordmark: the address half is set as code (geist mono at 0.66em, mute), "everything" is set
+ * as a book title (redaction). `size` is the size of "everything" in px; the mark matches it.
+ * `bare` drops the code half, for tight spots (the 390 bar, if it needs it).
+ */
+export function Wordmark({ className, size = 20, bare = false }: { className?: string; size?: number; bare?: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-2.5 ${className ?? ""}`}>
-      <Mark />
-      <span className="font-mono text-13 tracking-[-0.01em] whitespace-pre">
-        <span className="text-faint">{"select * from "}</span>
-        <span className="font-medium text-hi">everything</span>
+    <span className={className} style={{ display: "inline-flex", alignItems: "center", gap: Math.round(size * 0.48) }}>
+      <Mark size={size} />
+      <span
+        style={{
+          fontFamily: "var(--font-title)",
+          fontSize: size,
+          lineHeight: 1,
+          fontWeight: 400,
+          letterSpacing: "-0.01em",
+          color: "var(--hi)",
+          whiteSpace: "pre",
+        }}
+      >
+        {!bare && (
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.66em", color: "var(--mute)", letterSpacing: "-0.01em", marginRight: "0.08em" }}>
+            {PREFIX}
+          </span>
+        )}
+        everything
+      </span>
+    </span>
+  );
+}
+
+/**
+ * the big lockup, for a brand card or a title page: the address on its own line, then an eroded
+ * "everything" in redaction 20. 40px and up only, once a page.
+ */
+export function Lockup({ className, size = 52 }: { className?: string; size?: number }) {
+  return (
+    <span className={className} style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: Math.round(size * 0.2) }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+        <Mark size={Math.round(size * 0.38)} />
+        <span style={{ fontFamily: "var(--font-mono)", fontSize: Math.max(13, Math.round(size * 0.29)), color: "var(--mute)", letterSpacing: "-0.01em", whiteSpace: "pre" }}>
+          {PREFIX}
+        </span>
+      </span>
+      <span
+        style={{
+          fontFamily: "var(--font-title-eroded)",
+          fontSize: size,
+          lineHeight: 0.9,
+          letterSpacing: "-0.025em",
+          color: "var(--hi)",
+        }}
+      >
+        everything
       </span>
     </span>
   );

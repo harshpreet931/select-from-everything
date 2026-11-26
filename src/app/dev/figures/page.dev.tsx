@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Figure } from "@/components/mdx/blocks";
 import { ThemeFromQuery } from "./ThemeFromQuery";
+import { DotDemo } from "./DotDemo";
 import { Legend, Provenance, ResultTable, SqlPanel, Chip } from "@/components/figures/kit";
 import { ClauseStepper } from "@/components/db/ClauseStepper";
 import { SessionLanes } from "@/components/db/SessionLanes";
@@ -83,6 +84,11 @@ export default function Gallery() {
       <h1 className="font-display text-[2.4rem] font-light text-hi">figure gallery</h1>
       <p className="mt-2 text-mute italic">every db primitive, drawn from real postgres 18.6 captures in src/lib/db/fixtures.</p>
 
+      <Section id="dots" title="DotField">
+        <Figure caption="the dot field every flagship figure is drawn on. the buttons run its four motion verbs: a comet along a ref run (smooth, or hopping dot to dot), a light-up wave, a drain to rings.">
+          <DotDemo />
+        </Figure>
+      </Section>
       <Section id="kit" title="kit">
         <Figure caption="SqlPanel with a hot clause mark and a dead line; ResultTable with a cursor, a group and a ghost row.">
           <div className="grid gap-4 grid-cols-[minmax(0,1fr)]">
@@ -105,12 +111,12 @@ export default function Gallery() {
               <Chip tone="dead">dead</Chip>
               <Chip tone="meta">meta</Chip>
               <Chip tone="hot">hot</Chip>
-              <Chip tone="accent">dirty</Chip>
+              <Chip tone="hi">dirty</Chip>
               <Chip tone="mute" dashed>
                 waiting
               </Chip>
             </div>
-            <Legend items={[["ref", "points at", "line"], ["live", "visible"], ["dead", "dead", "ghost"], ["meta", "machinery"], ["hot", "look here"], ["accent", "dirty"], ["mute", "waiting", "dashed"]]} />
+            <Legend items={[["ref", "points at", "line"], ["live", "visible"], ["dead", "dead", "ghost"], ["meta", "machinery"], ["hot", "look here"], ["hi", "dirty", "half"], ["mute", "waiting", "dashed"]]} />
             <Provenance trace={trace} />
           </div>
         </Figure>

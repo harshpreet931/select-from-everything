@@ -70,7 +70,7 @@ function countStatements(code: string, view: SqlRunView) {
 
 function Statement({ r, code, rows, numbered }: { r: StatementResult; code: string; rows: number; numbered: boolean }) {
   const head = (
-    <div className="mb-1 font-mono text-11 text-faint tabular">
+    <div className="mb-1.5 font-mono text-12 text-faint tabular">
       {numbered && <>#{r.i + 1} · </>}
       {r.error ? <span className="text-dead">ERROR {r.error.sqlstate}</span> : r.tag || "(empty)"}
       {r.ms > 0 && <> · {r.ms < 10 ? r.ms.toFixed(1) : fmt(Math.round(r.ms))} ms</>}
@@ -89,7 +89,7 @@ function Statement({ r, code, rows, numbered }: { r: StatementResult; code: stri
       {r.error ? (
         <ErrorView e={r.error} r={r} code={code} />
       ) : r.copyOut !== undefined ? (
-        <div className="max-h-[22rem] overflow-auto rounded-md bg-bg px-3 py-2 font-mono text-12 leading-[1.6] whitespace-pre text-ink shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="max-h-[22rem] overflow-auto rounded-md bg-bg px-3 py-2 font-mono text-13 leading-[1.6] whitespace-pre text-ink shadow-[inset_0_0_0_1px_var(--line)]">
           {r.copyOut.replace(/\n$/, "") || <span className="text-faint italic">(no data)</span>}
           {r.truncated && <div className="mt-1 text-faint">… stopped reading after 2 MB</div>}
         </div>
@@ -115,10 +115,10 @@ function Table({ r, rows }: { r: StatementResult; rows: number }) {
   const opened = open ? r.rows[open[0]]?.[open[1]] : null;
   return (
     <div>
-      <div className="max-h-[26rem] w-fit max-w-full overflow-auto rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="max-h-[26rem] w-fit max-w-full overflow-auto">
         {/* inside .prose: every font and size is set here so the prose table styles don't apply */}
-        <table className="!w-auto border-collapse font-mono text-12 leading-[1.5]">
-          <thead className="sticky top-0 z-[1] bg-bg">
+        <table className="!w-auto border-collapse font-mono text-[0.84375rem] leading-[1.5] tabular">
+          <thead className="sticky top-0 z-[1] bg-well">
             <tr>
               {cols.map((c, j) => {
                 const right = displayCell("0", c.type).align === "right";
@@ -126,10 +126,10 @@ function Table({ r, rows }: { r: StatementResult; rows: number }) {
                   <th
                     key={j}
                     scope="col"
-                    className={`border-b border-line-2 px-3 pt-2 pb-1.5 font-mono text-12 font-normal whitespace-nowrap ${right ? "text-right" : "text-left"}`}
+                    className={`border-b border-line-2 py-1.5 pr-4 pl-0 align-bottom font-mono text-[0.84375rem] font-medium whitespace-nowrap last:pr-1 ${right ? "text-right" : "text-left"}`}
                   >
-                    <span className="text-hi">{c.name}</span>
-                    <span className="ml-1.5 text-11 text-faint">{typeLabel(c.type)}</span>
+                    <span className="block text-hi">{c.name}</span>
+                    <span className="block font-ui text-[0.71875rem] font-normal text-faint">{typeLabel(c.type)}</span>
                   </th>
                 );
               })}
@@ -145,7 +145,7 @@ function Table({ r, rows }: { r: StatementResult; rows: number }) {
                   return (
                     <td
                       key={j}
-                      className={`border-t border-b-0 border-line px-3 py-[5px] font-mono text-12 whitespace-nowrap tabular ${d.align === "right" ? "text-right" : "text-left"}`}
+                      className={`border-t-0 border-b border-line py-1.5 pr-4 pl-0 font-mono text-[0.84375rem] whitespace-nowrap tabular last:pr-1 ${d.align === "right" ? "text-right" : "text-left"}`}
                       style={{
                         color: d.isNull || d.empty ? "var(--faint)" : "var(--ink)",
                         fontStyle: d.isNull ? "italic" : undefined,
@@ -174,17 +174,17 @@ function Table({ r, rows }: { r: StatementResult; rows: number }) {
         </table>
       </div>
       {opened !== null && opened !== undefined && open && (
-        <div className="mt-2 max-h-64 overflow-auto rounded-md bg-bg px-3 py-2 font-mono text-12 leading-[1.6] break-all whitespace-pre-wrap text-ink shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="mt-2 max-h-64 overflow-auto rounded-md bg-bg px-3 py-2 font-mono text-13 leading-[1.6] break-all whitespace-pre-wrap text-ink shadow-[inset_0_0_0_1px_var(--line)]">
           <div className="mb-1 text-11 text-faint">
             {cols[open[1]]?.name}, row {open[0] + 1}, {fmt([...opened].length)} characters ·{" "}
-            <button type="button" className="text-link hover:underline" onClick={() => setOpen(null)}>
+            <button type="button" className="link" onClick={() => setOpen(null)}>
               close
             </button>
           </div>
           {opened}
         </div>
       )}
-      <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-11 text-faint tabular">
+      <div className="mt-2 flex flex-wrap gap-x-3 font-ui text-12 text-faint tabular">
         <span>
           ({fmt(total)} row{total === 1 ? "" : "s"})
         </span>
@@ -192,7 +192,7 @@ function Table({ r, rows }: { r: StatementResult; rows: number }) {
         {r.rows.length > limit && (
           <span>
             showing {fmt(limit)} ·{" "}
-            <button type="button" className="text-link hover:underline" onClick={() => setAll(true)}>
+            <button type="button" className="link" onClick={() => setAll(true)}>
               show {cutByEngine ? `all ${fmt(r.rows.length)}` : "all"}
             </button>
           </span>
@@ -211,7 +211,7 @@ function Plan({ r }: { r: StatementResult }) {
     } catch {}
   }
   return (
-    <div className="max-h-[26rem] overflow-auto rounded-md bg-bg px-3 py-2 font-mono text-12 leading-[1.6] whitespace-pre text-ink shadow-[inset_0_0_0_1px_var(--line)]">
+    <div className="max-h-[26rem] overflow-auto rounded-md bg-bg px-3 py-2 font-mono text-13 leading-[1.6] whitespace-pre text-ink shadow-[inset_0_0_0_1px_var(--line)]">
       {text}
     </div>
   );

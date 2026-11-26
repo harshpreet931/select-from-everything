@@ -53,12 +53,13 @@ query results, plans, page dumps and WAL records produced by running PostgreSQL 
 
 ## fonts
 
-the site loads these from Google Fonts through `next/font`, which self-hosts them in the build. the share images use static copies in `src/assets/fonts/` (Cormorant Garamond 300, Crimson Pro 400 and 400 italic, JetBrains Mono 400).
+the site self-hosts these from `src/fonts/` through `next/font/local`, each folder with its OFL.txt. the share images use static copies in `src/assets/fonts/` (Redaction 400, Redaction 20 400, Piazzolla 400 italic, Geist Mono 400, Departure Mono 400) with their licences beside them; those copies have the GSUB table removed so the og renderer can read them. `geist-symbols.woff2` and `geist-mono-symbols.woff2` are subsets of upstream Geist and Geist Mono 1.9.2 carrying only the arrows and comparison signs the latin subsets lack. none of these fonts declares a reserved font name, so the OFL allows the modified copies.
 
 | font | copyright | license |
 | --- | --- | --- |
-| [Crimson Pro](https://github.com/Fonthausen/CrimsonPro) | Copyright 2018 The Crimson Pro Project Authors | SIL Open Font License 1.1 |
-| [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) | Copyright 2015 The Cormorant Project Authors | SIL Open Font License 1.1 |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | Copyright 2020 The JetBrains Mono Project Authors | SIL Open Font License 1.1 |
+| [Redaction](https://github.com/jeremymickel/Redaction) (incl. Redaction 20) | Copyright 2019 The Redaction Project Authors | SIL Open Font License 1.1 |
+| [Piazzolla](https://github.com/huertatipografica/piazzolla) | Copyright 2018 The Piazzolla Project Authors | SIL Open Font License 1.1 |
+| [Geist, Geist Mono, Geist Pixel](https://github.com/vercel/geist-font) | Copyright 2024, 2026 The Geist Project Authors | SIL Open Font License 1.1 |
+| [Departure Mono](https://departuremono.com) | Copyright 2022-2024 Helena Zhang | SIL Open Font License 1.1 |
 
-the SIL Open Font License 1.1: https://openfontlicense.org. next/font subsets the copies it self-hosts to the character sets the site asks for (latin).
+the SIL Open Font License 1.1: https://openfontlicense.org.

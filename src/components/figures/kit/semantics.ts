@@ -6,21 +6,24 @@ import type { Ink } from "./tone";
 //   commit status = outline: committed solid, in progress dashed, aborted dead
 //   visibility to the chosen snapshot = tint: live if visible
 //   removable = dead ghost
+//   dirty = a half-filled dot in hi ink (the page in memory is newer than the one on disk)
 // never dead for: dirty, waiting, in progress, eviction, a seq scan as such, or a user's
 // ROLLBACK statement (only the versions it leaves behind). never colour-code sessions,
 // rmgrs or plan node types. figure captions use <C k> with the same words as the Legend.
 
-export type Look = { tone: Ink; dashed?: boolean; ghost?: boolean; strike?: boolean; badge?: string };
+/** mark: the dot shape a state draws as (dots.tsx, marks.tsx). leave it out and the tone's own shape is used. */
+export type DotMark = "fill" | "ring" | "half" | "wait";
+export type Look = { tone: Ink; dashed?: boolean; ghost?: boolean; strike?: boolean; badge?: string; mark?: DotMark };
 
 export const LOOK = {
   // versions and tuples
   visible: { tone: "live" },
   invisible: { tone: "mute" },
   committed: { tone: "ink" },
-  "in progress": { tone: "mute", dashed: true },
+  "in progress": { tone: "mute", dashed: true, mark: "wait" },
   aborted: { tone: "dead", badge: "aborted" },
-  removable: { tone: "dead", ghost: true, dashed: true, badge: "dead" },
-  "lp dead": { tone: "dead", ghost: true, badge: "dead" },
+  removable: { tone: "dead", ghost: true, dashed: true, badge: "dead", mark: "ring" },
+  "lp dead": { tone: "dead", ghost: true, badge: "dead", mark: "ring" },
   redirect: { tone: "ref", badge: "redirect" },
   unused: { tone: "faint", dashed: true },
   free: { tone: "faint", dashed: true },
@@ -29,7 +32,7 @@ export const LOOK = {
   header: { tone: "meta" },
   special: { tone: "meta" },
   "line pointer": { tone: "ref" },
-  dirty: { tone: "accent", badge: "dirty" },
+  dirty: { tone: "hi", badge: "dirty", mark: "half" },
   hit: { tone: "live" },
   read: { tone: "hot" },
   hand: { tone: "hot" },
@@ -38,7 +41,7 @@ export const LOOK = {
   pinned: { tone: "meta", badge: "pin" },
   // locks and sessions
   held: { tone: "meta" },
-  waiting: { tone: "mute", dashed: true },
+  waiting: { tone: "mute", dashed: true, mark: "wait" },
   commit: { tone: "live" },
   error: { tone: "dead" },
   current: { tone: "hot" },
@@ -55,7 +58,7 @@ export const LOOK = {
   overflow: { tone: "faint", dashed: true },
   // WAL
   durable: { tone: "live" },
-  unflushed: { tone: "mute", dashed: true, badge: "in wal_buffers" },
+  unflushed: { tone: "mute", dashed: true, badge: "in wal_buffers", mark: "wait" },
   "just appended": { tone: "hot" },
   "redo pointer": { tone: "meta" },
   lost: { tone: "dead", strike: true, badge: "lost" },

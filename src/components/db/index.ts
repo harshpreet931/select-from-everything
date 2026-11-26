@@ -2,6 +2,8 @@
 // viz in src/mdx-components.tsx; scripts/check.mjs reads the keys of `db` below).
 // bespoke figures import from "@/components/db/<File>", never from this index.
 
+import "@/components/figures/kit/instrument.css";
+
 import { ResultTable } from "./ResultTable";
 import { Sql, SqlPanel } from "./SqlPanel";
 import { ClauseStepper } from "./ClauseStepper";

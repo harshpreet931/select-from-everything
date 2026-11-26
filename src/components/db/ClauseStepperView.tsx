@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Narration, ResultTable, Sql, SqlPanel, clauseRanges, distinctOnKey, distinctRange, fmt, foldGaps, foldRows, ring, tint, useReducedMotion, type Cell, type Column } from "@/components/figures/kit";
+import { Dot, useDotMotion, Narration, ResultTable, Sql, SqlPanel, clauseRanges, distinctOnKey, distinctRange, fmt, foldGaps, foldRows, ring, tint, useReducedMotion, type Cell, type Column } from "@/components/figures/kit";
 
 // the client half of <ClauseStepper> (ClauseStepper.tsx is the part mdx uses): it gets only
 // the stages and a provenance line, never a whole capture.
@@ -75,6 +75,50 @@ function display(stages: Stage[], k: number): { columns: Column[]; rows: Cell[][
   return { columns: st.columns, rows: st.rows, ghosts: [] };
 }
 
+const TRAY_ROWS = 12;
+const TRAY_COLS = 6;
+
+/**
+ * one station of the line as a tray of dots: a row of dots per row of the table (folded to 12
+ * dot rows when there are more), a dot per column (up to 6). rows this clause throws out are
+ * hollow rings: they drain when you step onto the clause, and are gone from the next tray.
+ */
+function Tray({ rows, cols, ghosts, on, past, i }: { rows: number; cols: number; ghosts: Set<number>; on: boolean; past: boolean; i: number }) {
+  const p = 6.5;
+  const R = Math.min(rows, TRAY_ROWS);
+  const C = Math.max(1, Math.min(cols, TRAY_COLS));
+  const H = TRAY_ROWS * p;
+  return (
+    <svg width={TRAY_COLS * p} height={H} viewBox={`0 0 ${TRAY_COLS * p} ${H}`} className="df block overflow-visible" aria-hidden>
+      <g className="df-lit">
+        {Array.from({ length: R }, (_, j) => {
+          const row = rows <= TRAY_ROWS ? j : Math.floor((j * rows) / R);
+          const out = ghosts.has(row);
+          return Array.from({ length: C }, (_, c) => (
+            <Dot
+              key={`${j}-${c}`}
+              cx={(TRAY_COLS - C) * (p / 2) + c * p + p / 2}
+              cy={H - (R - j) * p + p / 2}
+              p={p}
+              t={out ? "faint" : on ? "hot" : past ? "dot" : "faint"}
+              k={out ? "ring" : "fill"}
+              o={out ? 1 : 0.8 + (((j * 7 + c * 3) % 5) / 5) * 0.2}
+              g={out ? `out${i}` : `in${i}`}
+              step={j}
+            />
+          ));
+        })}
+      </g>
+    </svg>
+  );
+}
+
+const Chevron = () => (
+  <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden className="block">
+    <path d="M3 2 L7 6 L3 10" fill="none" stroke="var(--edge)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 export function ClauseStepperView({
   sql,
   stages,
@@ -90,6 +134,20 @@ export function ClauseStepperView({
 }) {
   const reduce = useReducedMotion();
   const s = useStepper(Math.max(1, stages.length), { interval: 2200, start });
+  // stepping onto a clause that filters: its thrown-out rows drain to rings, top to bottom, and
+  // the kept rows light up hot as the clause takes the table
+  const m = useDotMotion<HTMLOListElement>();
+  const lastK = useRef<number | null>(null);
+  useEffect(() => {
+    const k = Math.min(s.i, stages.length - 1);
+    const before = lastK.current;
+    lastK.current = k;
+    if (before === null || before === k) return;
+    m.cancel();
+    m.drain(m.q(`[data-g="out${k}"]`), { order: "step", stagger: 22, dur: 650 });
+    m.light(m.q(`[data-g="in${k}"]`), { order: "step", stagger: 9, dur: 300, delay: 60 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.i]);
   const ranges = useMemo(() => clauseRanges(sql), [sql]);
   const gk = useMemo(() => groupKey(sql), [sql]);
   const dk = useMemo(() => distinctOnKey(sql), [sql]);
@@ -144,34 +202,39 @@ export function ClauseStepperView({
     <div {...s.keys} className="@container grid min-w-0 gap-4 outline-none grid-cols-[minmax(0,1fr)]" aria-label="the clauses of a query, in the order they run">
       <SqlPanel code={sql} marks={marks} file="query.sql" right={`step ${k + 1}: ${st.clause}`} />
 
-      <ol className="flex flex-wrap items-center gap-x-1 gap-y-2 text-11" aria-label="logical order">
-        {stages.map((x, i) => (
-          <Fragment key={i}>
-            {i > 0 && (
-              <li aria-hidden className="text-faint">
-                →
+      <ol ref={m.ref} className="flex flex-wrap items-end gap-x-0.5 gap-y-3 text-11" aria-label="logical order">
+        {stages.map((x, i) => {
+          const d = display(stages, i);
+          return (
+            <Fragment key={i}>
+              {i > 0 && (
+                <li aria-hidden className="pb-[30px]">
+                  <Chevron />
+                </li>
+              )}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => s.go(i)}
+                  aria-current={i === k ? "step" : undefined}
+                  aria-label={`${x.clause}: ${x.rows.length} rows, ${x.columns.length} columns${d.ghosts.length ? `, ${d.ghosts.length} thrown out` : ""}`}
+                  className="flex min-h-[44px] flex-col items-center gap-1 rounded-md px-1.5 pt-1 pb-1 transition-[box-shadow,background-color,color] duration-200 ease-sfe"
+                  style={{
+                    boxShadow: i === k ? ring("hot") : undefined,
+                    background: i === k ? tint("hot", 7) : undefined,
+                    color: i === k ? "var(--hot)" : i < k ? "var(--ink)" : "var(--faint)",
+                  }}
+                >
+                  <span className="leading-[16px] whitespace-nowrap">{x.clause}</span>
+                  <Tray rows={d.rows.length} cols={d.columns.length} ghosts={new Set(d.ghosts)} on={i === k} past={i < k} i={i} />
+                  <span className="text-[10px] leading-3 text-faint tabular">
+                    {x.rows.length}×{x.columns.length}
+                  </span>
+                </button>
               </li>
-            )}
-            <li>
-              <button
-                type="button"
-                onClick={() => s.go(i)}
-                aria-current={i === k ? "step" : undefined}
-                className="flex flex-col items-center rounded-xs px-1.5 py-0.5 transition-[box-shadow,background-color,color] duration-200 ease-sfe"
-                style={{
-                  boxShadow: i === k ? ring("hot") : ring("line"),
-                  background: i === k ? tint("hot", 8) : undefined,
-                  color: i === k ? "var(--hot)" : i < k ? "var(--ink)" : "var(--faint)",
-                }}
-              >
-                <span className="leading-[18px] whitespace-nowrap">{x.clause}</span>
-                <span className="text-[10px] leading-3 text-faint tabular">
-                  {x.rows.length}×{x.columns.length}
-                </span>
-              </button>
-            </li>
-          </Fragment>
-        ))}
+            </Fragment>
+          );
+        })}
       </ol>
 
       <div style={{ minHeight: `${tallest * 29 + 62}px` }}>

@@ -155,7 +155,7 @@ export function ResultTable({
               const rt = rowTones?.[i];
               const on = cursor === i;
               const semantic = rt && rt !== "mute" && rt !== "faint" && rt !== "ink" && rt !== "hi";
-              const bg = semantic ? tint(rt as Tone | "accent", 12) : on ? tint("ref", 9) : gi != null && gi >= 0 && parity[i] ? "var(--well-2)" : undefined;
+              const bg = semantic ? tint(rt as Tone, 12) : on ? tint("ref", 9) : gi != null && gi >= 0 && parity[i] ? "var(--well-2)" : undefined;
               return (
                 <Fragment key={i}>
                 {gapAt.has(i) && gapRow(gapAt.get(i)!, lastGap === i, i)}

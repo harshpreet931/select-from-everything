@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Legend, Narration, Provenance, Row, Stat, Toggle, Words, fmt, ring, tint, useReducedMotion } from "@/components/figures/kit";
+import { ToneMark, useDotMotion, usePrevious, type Pt, Legend, Narration, Provenance, Row, Stat, Toggle, Words, fmt, ring, tint, useReducedMotion } from "@/components/figures/kit";
 import type { PoolFrame, PoolView, Source } from "@/lib/db/views";
 import { tracePool } from "@/lib/db/fromTrace";
 import { poolSteps, workload, type Policy, type Req } from "@/lib/db/sim/clock";
@@ -10,7 +10,7 @@ import { StepSql, stepsOf, traceOf } from "./source";
 import { describePool } from "@/lib/db/describe";
 
 // shared buffers as a grid of frames. each frame holds one 8 KB page ("accounts·3"), a
-// usage count (pips, 0 to 5), a pin count (meta) and a dirty flag (an accent corner: a
+// usage count (pips, 0 to 5), a pin count (meta) and a dirty flag (a half-filled dot in hi ink: a
 // dirty page differs from disk, which is normal, not a bug). the clock hand (hot) sweeps
 // for a victim on a miss, knocking one off each usage count it passes. hits are live,
 // reads from disk are hot. hover a page in the page table to find its frame.
@@ -39,7 +39,11 @@ function Frame({ f, v, find }: { f: PoolFrame; v: PoolView; find?: string }) {
       }}
       aria-label={`frame ${f.id}: ${f.page ? `${pageLabel(f.page)}, usage ${f.usage}, ${f.pins} pins${f.dirty ? ", dirty" : ""}` : "empty"}`}
     >
-      {f.dirty && <span aria-hidden className="absolute top-0 right-0 size-0 border-t-[11px] border-l-[11px] border-t-[var(--accent)] border-l-transparent" />}
+      {f.dirty && (
+        <span aria-hidden className="absolute top-[3px] right-[3px] leading-none">
+          <ToneMark t="hi" k="half" size={11} />
+        </span>
+      )}
       <div className="flex items-center justify-between text-[9.5px] leading-3 text-faint tabular">
         <span>#{f.id}</span>
         {f.pins > 0 && <span className="rounded-xs px-1 text-meta" style={{ boxShadow: ring("meta", 50) }}>pin {f.pins}</span>}
@@ -71,11 +75,38 @@ function Frame({ f, v, find }: { f: PoolFrame; v: PoolView; find?: string }) {
 
 export function PoolGrid({ view, cols }: { view: PoolView; cols?: number }) {
   const [find, setFind] = useState<string | undefined>();
+  // the clock hand as a comet: on a miss it sweeps from where it stood, over every frame it
+  // knocked a usage count off, to the victim. reduced motion: the hand just moves.
+  const m = useDotMotion<HTMLDivElement>();
+  const prev = usePrevious(view);
+  useEffect(() => {
+    const root = m.ref.current;
+    if (!prev || prev === view || view.hand == null || !root) return;
+    const order = [...(prev.hand != null ? [prev.hand] : []), ...(view.swept ?? []), view.hand];
+    if (order.length < 2 || (order.length === 2 && order[0] === order[1])) return;
+    const box = root.getBoundingClientRect();
+    const pts: Pt[] = [];
+    for (const id of order) {
+      const el = root.querySelector(`[data-hand="${id}"]`);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const p: Pt = [r.left + r.width / 2 - box.left, r.top + 6 - box.top];
+      const last = pts[pts.length - 1];
+      // a new row of frames: drop to the gutter between rows, run back, come up
+      if (last && Math.abs(p[1] - last[1]) > 8) {
+        const mid = last[1] + 9;
+        pts.push([last[0], mid], [p[0], mid], p);
+      } else pts.push(p);
+    }
+    if (pts.length > 1) m.comet(pts, { tone: "hot", r: 4, tail: 8, steps: false, dur: Math.min(1400, 300 + order.length * 110) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
   const n = view.frames.length;
   const table = view.frames.filter((f) => f.page).sort((a, b) => pageLabel(a.page).localeCompare(pageLabel(b.page), "en", { numeric: true }));
   return (
     <div className="grid min-w-0 gap-4 @min-[600px]:grid-cols-[minmax(0,1fr)_13rem] grid-cols-[minmax(0,1fr)]">
-      <div className="min-w-0">
+      <div className="relative min-w-0" ref={m.ref}>
+        <svg data-comet className="pointer-events-none absolute inset-0 z-[2] h-full w-full overflow-visible" aria-hidden />
         <div
           className="grid max-w-[44rem] gap-1.5"
           style={{ gridTemplateColumns: cols ? `repeat(${cols}, minmax(0, 1fr))` : `repeat(auto-fill, minmax(${n > 12 ? "4.6rem" : "5.2rem"}, 1fr))` }}
@@ -87,8 +118,15 @@ export function PoolGrid({ view, cols }: { view: PoolView; cols?: number }) {
               <div className="w-full">
                 <Frame f={f} v={view} find={find} />
               </div>
-              <span className="h-3 text-[10px] leading-3" style={{ color: "var(--hot)" }} aria-hidden>
-                {view.hand === f.id ? "▲ hand" : ""}
+              <span data-hand={f.id} className="flex h-3.5 items-center gap-1 text-[10px] leading-3" style={{ color: "var(--hot)" }} aria-hidden>
+                {view.hand === f.id ? (
+                  <>
+                    <ToneMark t="hot" size={9} />
+                    hand
+                  </>
+                ) : (
+                  ""
+                )}
               </span>
             </div>
           ))}
@@ -127,7 +165,7 @@ const legend = (hand: boolean) => (
     items={[
       ["live", "hit"],
       ["hot", hand ? "read from disk, clock hand" : "read from disk"],
-      ["accent", "dirty"],
+      ["hi", "dirty", "half"],
       ["meta", "pinned"],
       ["mute", "empty frame", "dashed"],
     ]}

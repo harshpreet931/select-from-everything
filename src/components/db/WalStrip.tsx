@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Chip, Legend, Narration, Provenance, fmt, lsnOff, ring, tint, useReducedMotion, type LegendItem } from "@/components/figures/kit";
+import { ToneMark, Dot, useDotMotion, type DotKind, type DotTone, Chip, Legend, Narration, Provenance, fmt, lsnOff, ring, tint, useReducedMotion, type LegendItem } from "@/components/figures/kit";
 import type { AriesRec, AriesView, Source, WalPage, WalView } from "@/lib/db/views";
 import { traceWal } from "@/lib/db/fromTrace";
 import { ARIES_EXAMPLE, ariesSteps, recoverySteps } from "@/lib/db/sim/wal";
@@ -13,7 +13,7 @@ import { describeWal } from "@/lib/db/describe";
 // scenario (+0x0A8). records up to the flush line are on disk (live: durable from here
 // back); past it they sit in wal_buffers (dashed). the redo and checkpoint pointers are
 // meta, the record just appended is hot. pages show their pd_lsn; dirty pages get the
-// accent corner. recovery mode crashes it: the unflushed tail is lost (dead), then redo
+// half-filled dot (hi ink). recovery mode crashes it: the unflushed tail is lost (dead), then redo
 // replays from the redo pointer, skipping any page whose LSN already covers the record.
 // aries mode is the textbook algorithm (analysis, redo, undo with CLRs), simulated.
 //
@@ -32,7 +32,7 @@ function PageRow({ pages, base, prev }: { pages: WalPage[]; base: number; prev?:
         const changed = before && before.lsn !== p.lsn;
         return (
           <span key={p.label} className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-xs bg-bg px-1.5 py-0.5" style={{ boxShadow: ring("line-2") }}>
-            {p.dirty && <span aria-hidden className="absolute top-0 right-0 size-0 border-t-[8px] border-l-[8px] border-t-[var(--accent)] border-l-transparent" />}
+            {p.dirty && <ToneMark t="hi" k="half" size={10} />}
             <span className="text-hi">{p.label}</span>
             <span className="text-meta">pd_lsn</span>
             <span key={changed ? p.lsn : "s"} className={`tabular ${changed ? "flash text-hot" : "text-ink"}`}>
@@ -46,8 +46,40 @@ function PageRow({ pages, base, prev }: { pages: WalPage[]; base: number; prev?:
   );
 }
 
+/** a record as dots: its header (meta), then one dot per 24 bytes, up to ten */
+function RecDots({ lsn, len, t, k }: { lsn: number; len: number; t: DotTone; k: DotKind }) {
+  const p = 8;
+  const n = Math.max(1, Math.min(10, Math.ceil(len / 24)));
+  return (
+    <svg width={p * 11} height={p} viewBox={`0 0 ${p * 11} ${p}`} className="df block overflow-visible" aria-hidden>
+      <g className="df-lit">
+        <Dot cx={p / 2} cy={p / 2} p={p} t="meta" />
+        {Array.from({ length: n }, (_, i) => (
+          <Dot key={i} cx={p * (1.5 + i)} cy={p / 2} p={p} t={t} k={k} o={0.84 + ((i * 5) % 4) * 0.05} g={`r${lsn}`} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 export function WalCells({ view, prevPages }: { view: WalView; prevPages?: WalPage[] }) {
   const recs = view.records;
+  // records light in as the flush reaches them (a wave, oldest first); a record just appended
+  // lights in hot; a crash drains the unflushed tail to rings
+  const m = useDotMotion<HTMLDivElement>();
+  const last = useRef<{ flush: number; lsns: Set<number>; crashed: boolean } | null>(null);
+  useEffect(() => {
+    const before = last.current;
+    last.current = { flush: view.flush, lsns: new Set(recs.map((r) => r.lsn)), crashed: !!view.crashed };
+    if (!before) return;
+    const sel = (r: { lsn: number }) => m.q(`[data-g="r${r.lsn}"]`);
+    const fresh = recs.filter((r) => !before.lsns.has(r.lsn));
+    fresh.forEach((r, j) => m.light(sel(r), { delay: j * 90, stagger: 26 }));
+    const flushed = recs.filter((r) => before.lsns.has(r.lsn) && r.lsn < view.flush && r.lsn >= before.flush);
+    m.light(flushed.flatMap(sel), { stagger: 18, dur: 360, delay: fresh.length ? 200 : 0 });
+    if (view.crashed && !before.crashed) m.drain(recs.filter((r) => r.lsn >= view.flush).flatMap(sel), { stagger: 30 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
   const firstUnflushed = recs.findIndex((r) => r.lsn >= view.flush);
   const redoAt = view.redo !== undefined ? recs.findIndex((r) => r.lsn >= view.redo!) : -1;
   const ckAt = view.checkpoint !== undefined && view.checkpoint !== view.redo ? recs.findIndex((r) => r.lsn >= view.checkpoint!) : -1;
@@ -60,9 +92,9 @@ export function WalCells({ view, prevPages }: { view: WalView; prevPages?: WalPa
     </span>
   );
   return (
-    <div className="grid min-w-0 gap-3 grid-cols-[minmax(0,1fr)]">
+    <div ref={m.ref} className="grid min-w-0 gap-3 grid-cols-[minmax(0,1fr)]">
       <div className="flex flex-wrap items-stretch gap-x-1.5 gap-y-3" role="img" aria-label={describeWal(view)}>
-        {redoAt === -1 && view.redo !== undefined && view.redo < (recs[0]?.lsn ?? 0) && marker("redo ▾", "meta", "the redo pointer: recovery starts reading here")}
+        {redoAt === -1 && view.redo !== undefined && view.redo < (recs[0]?.lsn ?? 0) && marker("redo", "meta", "the redo pointer: recovery starts reading here")}
         {recs.map((r, i) => {
           const unflushed = r.lsn >= view.flush;
           const mark = view.replay?.[i];
@@ -71,9 +103,9 @@ export function WalCells({ view, prevPages }: { view: WalView; prevPages?: WalPa
           const tone = mark === "lost" ? "dead" : cur || mark === "applied" ? "hot" : undefined;
           return (
             <Fragment key={r.lsn}>
-              {i === redoAt && marker("redo ▾", "meta", "the redo pointer: recovery starts reading here")}
-              {i === ckAt && marker("checkpoint ▾", "meta", "the checkpoint record")}
-              {i === firstUnflushed && !view.crashed && marker("flush ▾", "live", "everything before this line is on disk: durable")}
+              {i === redoAt && marker("redo", "meta", "the redo pointer: recovery starts reading here")}
+              {i === ckAt && marker("checkpoint", "meta", "the checkpoint record")}
+              {i === firstUnflushed && !view.crashed && marker("flush", "live", "everything before this line is on disk: durable")}
               <div
                 className="flex w-[8.6rem] min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-[10.5px] leading-[1.35] transition-[box-shadow,background-color,opacity] duration-200 ease-sfe"
                 style={{
@@ -84,6 +116,12 @@ export function WalCells({ view, prevPages }: { view: WalView; prevPages?: WalPa
                   opacity: mark === "skipped" ? 0.55 : 1,
                 }}
               >
+                <RecDots
+                  lsn={r.lsn}
+                  len={r.len}
+                  t={mark === "lost" ? "dead" : cur || fresh || mark === "applied" ? "hot" : unflushed ? "mute" : "live"}
+                  k={mark === "lost" ? "ring" : unflushed && !fresh && !mark ? "wait" : "fill"}
+                />
                 <span className="flex justify-between gap-1 tabular">
                   <span className="text-faint">{lsnOff(r.lsn, view.base)}</span>
                   <span className="text-faint">{fmt(r.len)} B</span>
@@ -101,7 +139,7 @@ export function WalCells({ view, prevPages }: { view: WalView; prevPages?: WalPa
             </Fragment>
           );
         })}
-        {firstUnflushed === -1 && !view.crashed && recs.length > 0 && marker("flush ▾", "live", "everything before this line is on disk: durable")}
+        {firstUnflushed === -1 && !view.crashed && recs.length > 0 && marker("flush", "live", "everything before this line is on disk: durable")}
         {recs.length === 0 && <span className="flex items-center text-11 text-faint italic">no records yet</span>}
         <span className="flex items-center self-stretch px-1 text-[10px] text-faint">insert {lsnOff(view.insert, view.base)}</span>
       </div>
@@ -115,7 +153,7 @@ const LOG_LEGEND: LegendItem[] = [
   ["mute", "in wal_buffers, not on disk", "dashed"],
   ["meta", "redo pointer, record header"],
   ["hot", "just appended, being replayed"],
-  ["accent", "dirty page"],
+  ["hi", "dirty page", "half"],
 ];
 
 function AriesBoard({ v }: { v: AriesView }) {

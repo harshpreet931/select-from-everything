@@ -9,7 +9,7 @@ import { FIG_TABLE, Narration, Provenance, Row, Words, ring, tint } from "@/comp
 // participant states are the protocol's, not captured; traces/orphan-prepared shows one real
 // participant stuck in "prepared".
 
-type State = "working" | "prepared" | "committed" | "aborted" | "—";
+type State = "working" | "prepared" | "committed" | "aborted";
 type Frame = { coord: string; a: State; b: State; msg: string; note: string; tone?: "live" | "dead" | "hot" };
 type Run = "everyone votes yes" | "bank B votes no" | "coordinator dies";
 
@@ -37,7 +37,7 @@ const RUNS: Record<Run, Frame[]> = {
   ],
 };
 
-const TONE: Record<State, "live" | "dead" | "hot" | undefined> = { working: undefined, prepared: "hot", committed: "live", aborted: "dead", "—": undefined };
+const TONE: Record<State, "live" | "dead" | "hot" | undefined> = { working: undefined, prepared: "hot", committed: "live", aborted: "dead" };
 
 export function TwoPhase() {
   const [run, setRun] = useState<Run>("everyone votes yes");

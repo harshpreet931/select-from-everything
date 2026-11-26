@@ -8,6 +8,7 @@ import { availableHrefs } from "@/lib/content";
 import { totalChapters, parts } from "@/content/curriculum";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { homeDescription, homeJsonLd, homeTitle, pageMeta } from "@/lib/seo";
+import s from "@/components/home/home.module.css";
 
 export const metadata: Metadata = pageMeta({ path: "/", title: homeTitle, absolute: true, description: homeDescription });
 
@@ -19,57 +20,50 @@ const rules: [string, React.ReactNode][] = [
   ["price", "free. MIT licensed. no account, no ads, no tracking."],
 ];
 
-function SectionHead({ id, title, sub }: { id: string; title: string; sub: React.ReactNode }) {
-  return (
-    <header className="mx-auto max-w-[36rem] text-center">
-      <span className="ornament" aria-hidden />
-      <h2 id={id} className="mt-7 font-display text-[clamp(1.9rem,1.4rem+1.6vw,2.6rem)] leading-[1.15] font-light text-hi">
-        {title}
-      </h2>
-      <p className="mt-4 text-17 leading-[1.7] text-mute italic">{sub}</p>
-    </header>
-  );
-}
-
 export default function Home() {
   return (
-    <main id="main">
-      <JsonLd data={homeJsonLd()} />
-      <Hero />
-      <Descent />
+    <>
+      <main id="main">
+        <JsonLd data={homeJsonLd()} />
+        <Hero />
+        <Descent />
 
-      <section className="mt-[clamp(80px,12vw,160px)] px-[var(--gutter)]" aria-labelledby="book-title">
-        <SectionHead
-          id="book-title"
-          title="the whole book"
-          sub={`${parts.length} parts, ${totalChapters} chapters. read it in order, or jump to whatever you're stuck on. your progress stays in your browser.`}
-        />
-        <div className="mx-auto mt-12 max-w-[1180px]">
+        <section className={s.section} aria-labelledby="book-title">
+          <h2 id="book-title" className={s.h2}>
+            the whole book
+          </h2>
+          <p className={s.sub}>
+            {parts.length} parts, {totalChapters} chapters. read it in order, or jump to whatever you&apos;re stuck on. your
+            progress stays in your browser.
+          </p>
           <Wall available={availableHrefs()} />
-        </div>
-      </section>
+        </section>
 
-      <section className="mt-[clamp(80px,12vw,160px)] px-[var(--gutter)]" aria-labelledby="rules-title">
-        <SectionHead id="rules-title" title="the house rules" sub="what every page here promises." />
-        <dl className="mx-auto mt-10 max-w-[38rem]">
-          {rules.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-5 border-b border-line py-4 last:border-b-0">
-              <dt className="text-right font-display text-[1.2rem] text-accent italic">{k}</dt>
-              <dd className="text-[1.1rem] leading-[1.65] text-ink">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mt-12 flex flex-wrap justify-center gap-2.5">
-          <Link href="/learn/start/what-is-a-database" className="act solid !min-h-11 !px-5 !text-13">
-            start at the top
-          </Link>
-          <Link href="/learn/basics/logical-order" className="act !min-h-11 !px-5 !text-13">
-            or jump to the best picture in SQL
-          </Link>
-        </div>
-      </section>
+        <section className={s.section} aria-labelledby="rules-title">
+          <h2 id="rules-title" className={s.h2}>
+            the house rules
+          </h2>
+          <p className={s.sub}>what every page here promises.</p>
+          <dl className={s.rules}>
+            {rules.map(([k, v]) => (
+              <div key={k} className={s.rule}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className={s.endActs}>
+            <Link href="/learn/start/what-is-a-database" className={`${s.btn} ${s.solid}`}>
+              start at the top
+            </Link>
+            <Link href="/learn/basics/logical-order" className={s.btn}>
+              or jump to the best picture in SQL
+            </Link>
+          </div>
+        </section>
 
+      </main>
       <Footer />
-    </main>
+    </>
   );
 }

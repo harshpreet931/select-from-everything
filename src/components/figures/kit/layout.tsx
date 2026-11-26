@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { NARR } from "./classes";
 import { ring, tint, tv, type Ink, type Tone } from "./tone";
+import { ToneMark } from "./dots";
 
 // no "use client": nothing here holds state, so server figures can render these directly and
 // client figures bundle them. (Words, Toggle and Slider take callbacks, so only client figures use those.)
@@ -139,7 +140,7 @@ export function Well({
     <div
       className={`min-w-0 rounded-md bg-well transition-[box-shadow] duration-200 ease-sfe ${className}`}
       style={{
-        boxShadow: dashed ? undefined : tone ? ring(tone) : ring("line"),
+        boxShadow: dashed ? undefined : tone ? ring(tone) : ring("line-2"),
         outline: dashed ? `1px dashed ${tone ? tv(tone) : "var(--line-2)"}` : undefined,
         outlineOffset: dashed ? -1 : undefined,
         ...style,
@@ -196,27 +197,26 @@ export function Chip({
   );
 }
 
-export type LegendItem = [Ink, string] | [Ink, string, "dashed" | "ghost" | "line" | "solid"];
+export type LegendItem = [Ink, string] | [Ink, string, "dashed" | "ghost" | "line" | "solid" | "half" | "ring" | "run" | "unlit"];
 
-/** a key for the colours in a figure. caption <C k> words should match these labels. */
+/**
+ * a key for the colours in a figure, each drawn in its shape (ToneMark): ref a dotted run,
+ * dead a hollow ring, meta the header pill, hot a larger dot, live a filled dot, dashed a
+ * dashed ring (not yet), half a half-filled dot (dirty). caption <C k> words match these labels.
+ */
 export function Legend({ items, className = "" }: { items: LegendItem[]; className?: string }) {
   return (
-    <div className={`flex flex-wrap gap-x-4 gap-y-1 text-11 text-faint ${className}`}>
+    <div className={`fx-legend flex flex-wrap gap-x-4 gap-y-1.5 ${className}`}>
       {items.map(([t, label, style]) => (
         <span key={label} className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden
-            className="inline-block rounded-[2px]"
-            style={
-              style === "line"
-                ? { width: 12, height: 0, borderTop: `1.5px solid ${tv(t)}` }
-                : style === "dashed"
-                  ? { width: 9, height: 9, outline: `1px dashed ${tv(t)}`, outlineOffset: -1 }
-                  : style === "ghost"
-                    ? { width: 9, height: 9, boxShadow: ring(t), opacity: 0.45 }
-                    : { width: 9, height: 9, background: tv(t) }
-            }
-          />
+          {style === "line" && t !== "ref" ? (
+            <span aria-hidden className="inline-block h-3 w-[2px] rounded-full" style={{ background: tv(t) }} />
+          ) : (
+            <ToneMark
+              t={t}
+              k={style === "dashed" ? "wait" : style === "ghost" || style === "ring" ? "ring" : style === "half" ? "half" : style === "unlit" ? "small" : style === "line" || style === "run" ? "run" : style === "solid" ? "fill" : undefined}
+            />
+          )}
           {label}
         </span>
       ))}
@@ -228,8 +228,8 @@ export function Legend({ items, className = "" }: { items: LegendItem[]; classNa
 export function Stat({ k, v, tone }: { k: ReactNode; v: ReactNode; tone?: Ink }) {
   return (
     <div className="min-w-0">
-      <div className="text-11 text-faint">{k}</div>
-      <div className="text-14 tabular" style={{ color: tone ? tv(tone) : "var(--hi)" }}>
+      <div className="fx-ui text-12 text-faint">{k}</div>
+      <div className="text-[15px] leading-6 tabular" style={{ color: tone ? tv(tone) : "var(--hi)" }}>
         {v}
       </div>
     </div>

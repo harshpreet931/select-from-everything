@@ -10,7 +10,9 @@ export default function Image() {
   return renderOg({
     address: "everything",
     title: "sql, all the way down",
-    blurb: `an open-source book that draws sql and the database under it. ${totalChapters} chapters, from your first SELECT to the write-ahead log.`,
-    foot: "a visual guide to sql and postgres",
+    blurb: `a free book that draws sql and the database under it. ${totalChapters} chapters, from your first SELECT to the write-ahead log.`,
+    glyph: "tree",
+    motif: "tree",
+    big: true,
   });
 }

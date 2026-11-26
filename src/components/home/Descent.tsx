@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { site } from "@/lib/site";
 import descent from "./descent.json";
+import { DotGlyph } from "./DotGlyph";
 import { layers } from "./layers";
+import s from "./home.module.css";
 
 /**
- * the home page's one big moment: one query, followed all the way down.
- * left, the story, one layer per screen. right, a sticky stage that swaps to
- * whatever depth you've scrolled to. on phones, each layer carries its own stage.
+ * one query, followed all the way down. left, the story, one layer per screen, each with a small
+ * dot illustration that lights once as you reach it. right, a sticky lit panel that shows the real
+ * artefact for the depth you've scrolled to. on phones, each layer carries its own panel.
+ * nothing here moves: the panel crossfades, the glyphs change colour.
  */
 export function Descent() {
   const [active, setActive] = useState(0);
@@ -41,21 +44,37 @@ export function Descent() {
     };
   }, []);
 
-  return (
-    <section className="relative mt-[clamp(64px,10vw,140px)] px-[var(--gutter)]" aria-labelledby="descent-title">
-      <header className="mx-auto max-w-[36rem] text-center">
-        <span className="ornament" aria-hidden />
-        <h2 id="descent-title" className="mt-7 font-display text-[clamp(1.9rem,1.4rem+1.6vw,2.6rem)] leading-[1.15] font-light text-hi">
-          one query, all the way down
-        </h2>
-        <p className="mt-4 text-17 leading-[1.7] text-mute italic">
-          what actually happens when you run <code className="inline-code not-italic">{descent.query.replace(/;$/, "")}</code>. every artifact
-          below is real output from postgres {site.pg.version}, made by the command printed above it.
-        </p>
-      </header>
+  // glyphs below the fold start unlit and light up once, as they come into view.
+  // the server draws them lit, so without js (or above the fold) they are simply on.
+  useEffect(() => {
+    const glyphs = marks.current.map((m) => m?.querySelector<SVGSVGElement>("svg[data-glyph]")).filter(Boolean) as SVGSVGElement[];
+    const below = glyphs.filter((g) => g.getBoundingClientRect().top > window.innerHeight);
+    below.forEach((g) => g.setAttribute("data-dim", ""));
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const en of entries) {
+          if (!en.isIntersecting) continue;
+          en.target.removeAttribute("data-dim");
+          io.unobserve(en.target);
+        }
+      },
+      { rootMargin: "0px 0px -22% 0px" },
+    );
+    below.forEach((g) => io.observe(g));
+    return () => io.disconnect();
+  }, []);
 
-      <div className="mx-auto mt-10 grid max-w-[1180px] grid-cols-[minmax(0,1fr)] gap-x-16 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        {/* the story */}
+  return (
+    <section className={s.section} aria-labelledby="descent-title">
+      <h2 id="descent-title" className={s.h2}>
+        one query, all the way down
+      </h2>
+      <p className={s.sub}>
+        what actually happens when you run <code className={s.code}>{descent.query.replace(/;$/, "")}</code>. every artefact
+        below is real output from postgres {site.pg.version}, made by the command printed above it.
+      </p>
+
+      <div className={s.descent}>
         <div>
           {layers.map((l, i) => (
             <article
@@ -64,45 +83,41 @@ export function Descent() {
                 marks.current[i] = el;
               }}
               data-layer={i}
-              className="flex flex-col justify-center py-14 lg:min-h-[74svh] lg:py-20"
+              className={s.layer}
             >
-              <div className="max-w-[30rem]">
-                <div className="font-display text-[1.1rem] text-accent italic tabular">
-                  depth {i} of {layers.length - 1}
+              <div className={s.layerHead}>
+                <DotGlyph name={l.id} />
+                <div>
+                  <h3 className={s.h3}>{l.title}</h3>
+                  <p className={s.depth}>
+                    depth {String(i).padStart(2, "0")} of {String(layers.length - 1).padStart(2, "0")}
+                  </p>
                 </div>
-                <h3 className="mt-2 font-display text-[2rem] leading-[1.15] font-light text-hi">{l.title}</h3>
-                <p className="mt-4 text-[1.15rem] leading-[1.75] text-ink [&_code]:border-b [&_code]:border-line-2 [&_code]:px-1 [&_code]:text-[0.82em] [&_code]:text-hi">
-                  {l.text}
-                </p>
-                <Link href={l.href} className="link mt-5 inline-block text-[1.02rem]">
-                  read: {l.linkLabel}
-                </Link>
               </div>
-              <div className="ticks mt-8 overflow-x-auto p-6 lg:hidden">{l.stage}</div>
+              <p className={s.layerText}>{l.text}</p>
+              <Link href={l.href} className={`${s.link} ${s.readLink}`}>
+                read: {l.linkLabel}
+              </Link>
+              <div className={s.stageInline}>{l.stage}</div>
             </article>
           ))}
         </div>
 
-        {/* the stage */}
-        <div className="hidden lg:block">
-          <div className="sticky top-[calc(var(--bar-h)+10svh)] flex h-[70svh] flex-col">
-            <div className="mb-3 flex items-center justify-between font-mono text-12 text-faint">
+        <div className={s.stageCol}>
+          <div className={s.stageSticky}>
+            <div className={s.stageHead}>
               <span>
-                depth <span className="text-hi tabular">{active}</span> · {layers[active].title}
+                depth <b>{active}</b>, {layers[active].title}
               </span>
               <Ruler active={active} />
             </div>
-            <div className="ticks relative min-h-0 flex-1 p-9">
+            <div className={s.stage}>
               {layers.map((l, i) => (
                 <div
                   key={l.id}
                   aria-hidden={i !== active}
-                  className="absolute inset-9 transition-[opacity,translate] duration-300 ease-sfe"
-                  style={{
-                    opacity: i === active ? 1 : 0,
-                    translate: i === active ? "0 0" : i < active ? "0 -10px" : "0 10px",
-                    pointerEvents: i === active ? "auto" : "none",
-                  }}
+                  className={s.stagePane}
+                  style={{ opacity: i === active ? 1 : 0, pointerEvents: i === active ? "auto" : "none" }}
                 >
                   {l.stage}
                 </div>
@@ -115,16 +130,12 @@ export function Descent() {
   );
 }
 
-/** the depth gauge: one tick per layer, lit up to where you are */
+/** the depth gauge: one dot per layer, lit up to where you are */
 function Ruler({ active }: { active: number }) {
   return (
-    <div className="flex items-center gap-[3px]" aria-hidden>
+    <div className={s.ruler} aria-hidden>
       {layers.map((l, i) => (
-        <span
-          key={l.id}
-          className="h-2.5 w-[3px] rounded-full transition-colors duration-200"
-          style={{ background: i === active ? "var(--hot)" : i < active ? "var(--accent-2)" : "var(--line-2)" }}
-        />
+        <i key={l.id} data-s={i === active ? "now" : i < active ? "past" : "next"} />
       ))}
     </div>
   );

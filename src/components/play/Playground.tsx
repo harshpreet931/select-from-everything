@@ -259,7 +259,7 @@ export function Playground() {
           {/* schema */}
           <div className="rounded-lg bg-well px-4 py-3 shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="mb-2 flex items-baseline justify-between gap-3">
-              <span className="font-display text-[1.05rem] text-accent italic">tables in {db}</span>
+              <span className="font-ui text-13 text-mute">tables in {db}</span>
               <span className="font-mono text-11 text-faint">click one to look inside</span>
             </div>
             {tables.length ? (
@@ -297,7 +297,7 @@ export function Playground() {
           aria-live="polite"
         >
           <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
-            <span className="font-display text-[1.05rem] text-accent italic">
+            <span className="font-ui text-13 text-mute">
               {running ? phaseText(runner.phase, runner.status, db) : live ? "output" : goldenView ? `output, from postgres ${site.pg.version}` : "output"}
             </span>
             <span className="flex items-center gap-2 font-mono text-11 text-faint tabular">

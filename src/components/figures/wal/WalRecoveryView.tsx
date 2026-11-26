@@ -96,7 +96,7 @@ function Stepper({ v }: { v: RecVariant }) {
           ["mute", "in wal_buffers, not on disk", "dashed"],
           ["hot", "being replayed"],
           ["dead", "lost in the crash"],
-          ["accent", "page newer in memory than on disk"],
+          ["hi", "page newer in memory than on disk", "half"],
         ]}
       />
       <StepControls s={s} compact={reduce} />

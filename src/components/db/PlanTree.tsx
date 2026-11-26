@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Chip, Legend, Narration, Provenance, ResultTable, Row, Toggle, fmt, ring, tint, useReducedMotion, useWidth, type Ink } from "@/components/figures/kit";
+import { ToneMark, Chip, Legend, Narration, Provenance, ResultTable, Row, Toggle, fmt, ring, tint, useReducedMotion, useWidth, type Ink } from "@/components/figures/kit";
 import type { PlanNode, Table } from "@/lib/db/views";
 import { fromExplainJson, misestimates, planNodes, stoppedEarly } from "@/lib/db/fromTrace";
 import { runVolcano, predText, type VEvent, type VRow } from "@/lib/db/sim/volcano";
@@ -107,7 +107,7 @@ function NodeCard({ n, show, total, flags, live, focus, compact }: { n: PlanNode
         <div className="mt-0.5 text-[10.5px] tabular">
           <span className="text-live">hit {fmt(n.buffers.hit)}</span>
           {n.buffers.read > 0 && <span className="ml-2 text-hot">read {fmt(n.buffers.read)}</span>}
-          {(n.buffers.dirtied ?? 0) > 0 && <span className="ml-2 text-accent">dirtied {fmt(n.buffers.dirtied!)}</span>}
+          {(n.buffers.dirtied ?? 0) > 0 && <span className="ml-2 inline-flex items-center gap-1 text-hi"><ToneMark t="hi" k="half" size={10} />dirtied {fmt(n.buffers.dirtied!)}</span>}
         </div>
       )}
       {live && (

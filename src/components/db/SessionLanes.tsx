@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Chip, Narration, Provenance, ResultTable, Row, Verdict, Words, NARR, ring, tint, tv, useReducedMotion, type Ink } from "@/components/figures/kit";
+import { Chip, ToneMark, Narration, Provenance, ResultTable, Row, Verdict, Words, NARR, ring, tint, tv, useReducedMotion, type Ink } from "@/components/figures/kit";
 import type { PgTrace } from "@/lib/db/pgtrace";
 import type { LockReq, SessionOp, SessionStep, Snap, Table } from "@/lib/db/views";
 import { traceLanes } from "@/lib/db/fromTrace";
@@ -73,9 +73,18 @@ export function LaneTable({
   const cols = `2.4ch repeat(${sessions.length}, minmax(0, 1fr))${cells?.length ? ` repeat(${cells.length}, minmax(5ch, auto))` : ""}`;
   const py = dense ? "py-1" : "py-1.5";
   const snapNow = snaps[cur] ?? {};
+  // a lock wait pulses while it's the step you're on; offscreen the pulse pauses
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? el.removeAttribute("data-offscreen") : el.setAttribute("data-offscreen", "")));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   return (
-    <div className="min-w-0 overflow-x-auto" style={maxHeight ? { maxHeight, overflowY: "auto" } : undefined}>
+    <div ref={root} className="min-w-0 overflow-x-auto" style={maxHeight ? { maxHeight, overflowY: "auto" } : undefined}>
       <div className="grid min-w-[280px] text-11 @min-[520px]:text-12" style={{ gridTemplateColumns: cols }} role="table" aria-label="sessions over time, one column per session">
         <div role="row" className="contents">
           <span role="columnheader" aria-label="step" className="sticky top-0 z-[2] border-b border-line-2 bg-well" />
@@ -139,11 +148,20 @@ export function LaneTable({
                     className={`relative flex min-w-0 justify-center border-b border-line px-1 ${py} transition-opacity duration-200`}
                     style={{ opacity: future ? 0.15 : 1, background: now ? tint("hot", 5) : undefined }}
                   >
-                    <span aria-hidden className="absolute inset-y-0 left-1/2 w-px" style={{ background: w ? undefined : "var(--line-2)", borderLeft: w ? "1px dashed var(--mute)" : undefined }} />
+                    <span
+                      aria-hidden
+                      className={`absolute inset-y-0 left-1/2 w-px ${w && now ? "df-wait-pulse" : ""}`}
+                      style={{ background: w ? undefined : "var(--line-2)", borderLeft: w ? `1px dashed ${now ? "var(--hot)" : "var(--mute)"}` : undefined }}
+                    />
                     {op ? (
                       <OpChip op={asOp(op)} now={now} />
                     ) : w ? (
-                      <span className="relative z-[1] self-center bg-well px-1 text-[10px] text-mute italic">waiting</span>
+                      <span className="relative z-[1] inline-flex items-center gap-1 self-center bg-well px-1 text-[10px] text-mute italic">
+                        <span className={now ? "df-wait-pulse inline-flex" : "inline-flex"}>
+                          <ToneMark t={now ? "hot" : "mute"} k="wait" size={10} />
+                        </span>
+                        waiting
+                      </span>
                     ) : null}
                   </div>
                 );
@@ -195,7 +213,14 @@ export function OpChip({ op, now, who }: { op: Op; now?: boolean; who?: string }
       {who && <span className="mr-1.5 text-[10px] text-faint">{who}</span>}
       {op.woke && <span className="mr-1 text-[10px] text-mute">woke:</span>}
       <span className="font-mono">{op.sql}</span>
-      {op.wait && <span className="mt-0.5 block text-[10px] text-mute italic">{typeof op.wait === "string" ? op.wait : "waits"}</span>}
+      {op.wait && (
+        <span className="mt-0.5 flex items-center gap-1 text-[10px] text-mute italic">
+          <span className={now ? "df-wait-pulse inline-flex" : "inline-flex"}>
+            <ToneMark t={now ? "hot" : "mute"} k="wait" size={10} />
+          </span>
+          {typeof op.wait === "string" ? op.wait : "waits"}
+        </span>
+      )}
       {op.error && (
         <span className="mt-0.5 block text-[10px] text-dead">
           ERROR {op.error.sqlstate}: {op.error.message}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Chip, FIG_TABLE, Heads, Legend, NARR, bytes, fmt, headId, ring, statusLook, tid, tint, tv, useSvgId, useWidth, type LegendItem } from "@/components/figures/kit";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Chip, DotField, DotGlow, DotGrid, DotRun, FIG_TABLE, Legend, NARR, at, tv, bytes, cubicPts, fmt, ring, statusLook, tid, tint, useDotMotion, usePrevious, useSvgId, useWidth, walk, type DotKind, type DotTone, type LegendItem, type Pt } from "@/components/figures/kit";
 import type { Page, Snap, Tuple, XactStatus } from "@/lib/db/views";
 import { HEAP_HOT_UPDATED, HEAP_ONLY_TUPLE, HEAP_XMAX_IS_MULTI, HEAP_XMAX_LOCK_ONLY, removable, visible, type Reader } from "@/lib/db/visibility";
 import { describePage } from "@/lib/db/describe";
@@ -24,6 +24,146 @@ const tupleTone = (t: Tuple, xact: Record<number, XactStatus>, reader?: Reader, 
   return { st, dead, vis };
 };
 
+/** how one tuple draws as dots: dead a ring, in progress a dashed ring, visible live, the
+ *  slot you're looking at hot, anything else neutral */
+const tupleDot = (t: Tuple, xact: Record<number, XactStatus>, reader: Reader | undefined, horizon: number | undefined, focus?: number, hot: number[] = []): { t: DotTone; k: DotKind } => {
+  const tt = tupleTone(t, xact, reader, horizon);
+  if (!tt) return { t: "dot", k: "fill" };
+  if (hot.includes(t.lp)) return { t: "hot", k: tt.dead ? "ring" : "fill" };
+  if (tt.dead) return { t: "dead", k: "ring" };
+  if (tt.st.dashed) return { t: "mute", k: "wait" };
+  if (tt.vis?.visible) return { t: "live", k: "fill" };
+  if (focus === t.lp) return { t: "ref", k: "fill" };
+  return { t: "dot", k: "fill" };
+};
+
+/**
+ * the whole 8 KB page to scale, as 512 dots (16 bytes a dot): the header and the line pointer
+ * array from the top left, tuples packed back from the bottom right, and the free space between
+ * them left unlit, as address space. click a tuple's dots to pick it.
+ */
+function PageMap({
+  page,
+  xact,
+  reader,
+  horizon,
+  focus,
+  hot,
+  onFocus,
+  narrow,
+  prev,
+}: {
+  page: Page;
+  xact: Record<number, XactStatus>;
+  reader?: Reader;
+  horizon?: number;
+  focus?: number;
+  hot: number[];
+  onFocus?: (lp: number) => void;
+  narrow: boolean;
+  prev?: Page;
+}) {
+  const size = page.size || 8192;
+  const cols = narrow ? 32 : 64;
+  const rows = 512 / cols;
+  const bpd = size / 512;
+  const p = narrow ? 10 : 10;
+  const m = useDotMotion<HTMLDivElement>();
+  const lpDot = (lp: number) => Math.min(511, Math.floor((24 + (lp - 1) * 4 + 2) / bpd));
+  const xy = (i: number): Pt => [i % cols, Math.floor(i / cols)];
+  const { grid, firstDot } = useMemo(() => {
+    const g = new DotGrid(cols, rows);
+    const first = new Map<number, number>();
+    const tuples = page.tuples.filter((t) => t.lpFlags === "normal" && t.off != null && t.len != null);
+    for (let i = 0; i < 512; i++) {
+      const mid = i * bpd + bpd / 2;
+      const [x, y] = xy(i);
+      if (mid < 24) g.set(x, y, { t: "meta", g: "hdr", title: "page header, 24 B" });
+      else if (mid < page.lower) {
+        const lp = Math.floor((mid - 24) / 4) + 1;
+        const t = page.tuples.find((u) => u.lp === lp);
+        g.set(x, y, { t: hot.includes(lp) ? "hot" : t?.lpFlags === "dead" ? "dead" : "ref", k: t?.lpFlags === "dead" ? "ring" : t?.lpFlags === "unused" ? "wait" : "fill", g: `lp${lp}`, title: `line pointers around lp ${lp}` });
+      } else if (mid >= page.special) g.set(x, y, { t: "meta", g: "special", title: "special space" });
+      else {
+        const t = tuples.find((u) => mid >= u.off! && mid < u.off! + u.len!);
+        if (t) {
+          g.set(x, y, { ...tupleDot(t, xact, reader, horizon, focus, hot), g: `t${t.lp}`, title: `tuple (${page.block},${t.lp}), ${t.len} B` });
+          if (!first.has(t.lp)) first.set(t.lp, i);
+        }
+      }
+    }
+    // a tuple smaller than a dot still gets the dot it starts in
+    for (const t of tuples)
+      if (!first.has(t.lp)) {
+        const i = Math.min(511, Math.floor(t.off! / bpd));
+        const [x, y] = xy(i);
+        g.set(x, y, { ...tupleDot(t, xact, reader, horizon, focus, hot), g: `t${t.lp}` });
+        first.set(t.lp, i);
+      }
+    return { grid: g, firstDot: first };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, xact, reader, horizon, focus, hot.join(), cols]);
+
+  // a step that inserts: the new line pointer lights in, a comet runs from it to the new tuple,
+  // and the tuple lights in from pd_upper backwards. versions that just died drain to rings.
+  const sig = (pg?: Page) => new Map((pg?.tuples ?? []).map((t) => [t.lp, `${t.lpFlags}|${t.off}|${t.xmin}`]));
+  useEffect(() => {
+    if (!prev || prev === page || prev.rel !== page.rel || prev.block !== page.block) return;
+    m.cancel();
+    const before = sig(prev);
+    const born = page.tuples.filter((t) => t.lpFlags === "normal" && before.get(t.lp) !== `${t.lpFlags}|${t.off}|${t.xmin}`);
+    born.forEach((t, j) => {
+      const lpEls = m.q(`[data-g="lp${t.lp}"]`);
+      m.light(lpEls, { dur: 300, delay: j * 160 });
+      const i0 = lpDot(t.lp);
+      const i1 = firstDot.get(t.lp);
+      if (i1 != null) {
+        const [ax, ay] = xy(i0);
+        const [bx, by] = xy(i1);
+        const route = walk([[ax, ay], [ax, by], [bx, by]]).map(([x, y]) => at(x, y, p));
+        m.comet(route, { tone: "hot", delay: 120 + j * 160, r: 3.2, steps: true, dur: Math.min(900, 260 + route.length * 9) });
+        m.light(m.q(`[data-g="t${t.lp}"]`), { order: "x", delay: 380 + j * 160, stagger: 30 });
+      }
+    });
+    const wasDead = new Set(prev.tuples.filter((t) => tupleTone(t, xact, reader, horizon)?.dead).map((t) => t.lp));
+    const died = page.tuples.filter((t) => tupleTone(t, xact, reader, horizon)?.dead && !wasDead.has(t.lp));
+    died.forEach((t) => m.drain(m.q(`[data-g="t${t.lp}"]`), { stagger: 40 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
+  return (
+    <div ref={m.ref} className="min-w-0">
+      <div className="fx-ui mb-1.5 flex justify-between gap-3 text-[12px] text-faint tabular">
+        <span>
+          byte 0 <span className="text-meta">header</span> <span className="text-ref">line pointers</span>
+        </span>
+        <span className="hidden sm:inline">
+          {page.rel} · block {page.block} · {bytes(size)} · a dot is {bpd} B
+        </span>
+        <span>tuples, byte {fmt(size)}</span>
+      </div>
+      <div
+        role="img"
+        aria-label={describePage(page)}
+        onClick={(e) => {
+          const g = (e.target as Element).closest("[data-g]")?.getAttribute("data-g");
+          if (g?.startsWith("t")) onFocus?.(Number(g.slice(1)));
+          else if (g?.startsWith("lp")) onFocus?.(Number(g.slice(2)));
+        }}
+        data-df-click=""
+      >
+        <DotField grid={grid} pitch={p} seed={11} className="overflow-visible" />
+      </div>
+      <div className="fx-ui mt-1 flex justify-between gap-3 text-[12px] tabular">
+        <span className="text-ref">lower {page.lower}</span>
+        <span className="text-faint">free {fmt(Math.max(0, page.upper - page.lower))} B, unlit</span>
+        <span className="text-ref">upper {page.upper}</span>
+      </div>
+    </div>
+  );
+}
+
+
 
 export function PageDiagram({
   page,
@@ -45,6 +185,7 @@ export function PageDiagram({
   layout?: "auto" | "bytes" | "slots";
 }) {
   const id = useSvgId();
+  const prev = usePrevious(page);
   const [wrap, w] = useWidth<HTMLDivElement>(640);
   const W = Math.max(200, w);
   const size = page.size || 8192;
@@ -53,8 +194,6 @@ export function PageDiagram({
   const free = Math.max(0, page.upper - page.lower);
   const special = size - page.special;
 
-  // minimap: whole page to scale
-  const mx = (b: number) => (b / size) * W;
 
   // exploded strip: bytes to scale except the free gap, which gets a fixed width. the scale comes
   // from the width, never the other way round, so the strip fits at any fill (a near-empty page
@@ -76,42 +215,14 @@ export function PageDiagram({
 
   return (
     <div ref={wrap} className="min-w-0">
-      {/* the whole page, to scale */}
-      <div className="mb-1 flex justify-between text-[10px] text-faint">
-        <span>0</span>
-        <span>
-          {page.rel} · block {page.block} · {bytes(size)}
-        </span>
-        <span>{fmt(size)}</span>
-      </div>
-      <div className="relative h-3 overflow-hidden rounded-[2px]" style={{ boxShadow: ring("line-2") }} role="img" aria-label={describePage(page)}>
-        <span className="absolute inset-y-0" style={{ left: 0, width: Math.max(1, mx(24)), background: tv("meta") }} />
-        <span className="absolute inset-y-0" style={{ left: mx(24), width: Math.max(1, mx(page.lower - 24)), background: tint("ref", 70) }} />
-        <span className="absolute inset-y-0" style={{ left: mx(page.lower), width: mx(free), outline: "1px dashed var(--line-2)", outlineOffset: -2 }} />
-        {tuples.map((t) => {
-          const tt = tupleTone(t, xact, reader, horizon)!;
-          return (
-            <span
-              key={t.lp}
-              className="absolute inset-y-0"
-              style={{ left: mx(t.off!), width: Math.max(1, mx(t.len!)), background: tt.dead ? tint("dead", 55) : tt.vis?.visible ? tv("live") : "var(--mute)", opacity: tt.dead ? 0.6 : 1 }}
-            />
-          );
-        })}
-        {special > 0 && <span className="absolute inset-y-0" style={{ left: mx(page.special), width: Math.max(1, mx(special)), background: tv("meta") }} />}
-      </div>
-      <div className="relative mt-0.5 h-4 text-[10px] text-meta">
-        <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: Math.min(W - 60, Math.max(30, mx(page.lower))) }}>
-          ↑ lower {page.lower}
-        </span>
-        <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: Math.max(60, Math.min(W - 40, mx(page.upper))) }}>
-          ↑ upper {page.upper}
-        </span>
-      </div>
+      {/* the whole page, to scale, as dots */}
+      <PageMap page={page} xact={xact} reader={reader} horizon={horizon} focus={focus} hot={hot} onFocus={onFocus} narrow={W < 560} prev={prev} />
 
       {mode === "bytes" && (
-        <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 block h-auto w-full max-w-full overflow-visible" style={{ fontFamily: "var(--font-code)" }} aria-hidden>
-          <Heads id={id} tones={["ref", "hot", "dead"]} />
+        <svg viewBox={`0 0 ${W} ${H}`} className="df mt-3 block h-auto w-full max-w-full overflow-visible" style={{ ["--df-glow" as string]: `url(#${id}-glow)` }} aria-hidden>
+          <defs>
+            <DotGlow id={`${id}-glow`} />
+          </defs>
           {/* header */}
           <rect x={0.5} y={SY + 0.5} width={Math.max(1, ex(24) - 1)} height={SH - 1} rx={2} fill={tint("meta", 14)} stroke="var(--meta)" />
           {ex(24) > 44 && (
@@ -221,15 +332,13 @@ export function PageDiagram({
             const y = SY + SH;
             const tone = isHot ? "hot" : "ref";
             return (
-              <path
+              <DotRun
                 key={t.lp}
-                d={`M${x1} ${y + 1} C${x1} ${y + depth}, ${x2} ${y + depth}, ${x2} ${y + 3}`}
-                fill="none"
-                stroke={tv(tone)}
-                strokeWidth={f || isHot ? 1.5 : 1}
-                strokeDasharray={t.lpFlags === "redirect" ? "4 3" : undefined}
-                opacity={focus == null || f || isHot ? 0.9 : 0.3}
-                markerEnd={`url(#${headId(id, tone)})`}
+                pts={cubicPts([x1, y + 2], [x1, y + depth], [x2, y + depth], [x2, y + 5], f || isHot ? 4.5 : 5.5)}
+                tone={tone}
+                r={f || isHot ? 1.25 : 1}
+                dashed={t.lpFlags === "redirect"}
+                dim={!(focus == null || f || isHot)}
               />
             );
           })}
@@ -464,13 +573,14 @@ export function TupleCard({ page, t, xact = {}, reader, who }: { page: Page; t: 
   );
 }
 
-const PAGE_LEGEND = (withSnap: boolean): LegendItem[] => [
+const PAGE_LEGEND = (withSnap: boolean, withHot = false): LegendItem[] => [
   ["meta", "header"],
   ["ref", "line pointer → tuple", "line"],
-  ["mute", "free space", "dashed"],
+  ["faint", "free space, unlit", "unlit"],
   ...(withSnap ? ([["live", "visible to the snapshot"]] as LegendItem[]) : []),
   ["dead", "dead", "ghost"],
   ["mute", "in progress", "dashed"],
+  ...(withHot ? ([["hot", "what this step changed"]] as LegendItem[]) : []),
 ];
 
 export function PageView({
@@ -515,7 +625,7 @@ export function PageView({
           {t ? <TupleCard page={page} t={t} xact={xact} reader={reader} who={who} /> : <span className="text-faint">pick a line pointer.</span>}
         </div>
       </div>
-      <Legend items={PAGE_LEGEND(!!snap)} />
+      <Legend items={PAGE_LEGEND(!!snap, !!hot?.length)} />
       {provenance != null && <div className="text-right text-[10px] text-faint">{provenance}</div>}
     </div>
   );

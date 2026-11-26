@@ -20,6 +20,8 @@ export function Flow({ stages, vertical }: { stages: (Stage | string)[]; vertica
   const [active, setActive] = useState<number | null>(null);
   const note = active !== null ? list[active].note : undefined;
   const hasNotes = list.some((s) => s.note);
+  // a long pipeline gets tighter boxes and shorter joins, so the row fits the panel in Geist Mono
+  const many = list.length > 5;
 
   return (
     <div className="flow">
@@ -34,18 +36,18 @@ export function Flow({ stages, vertical }: { stages: (Stage | string)[]; vertica
               onFocus={() => setActive(i)}
               onMouseLeave={() => setActive(null)}
               onBlur={() => setActive(null)}
-              className={`flex min-w-0 flex-1 flex-col justify-center rounded-xs px-3.5 py-3 text-left transition-[box-shadow,color] duration-150 ${
+              className={`flex min-w-0 flex-1 flex-col justify-center rounded-sm ${many ? "px-2.5" : "px-3.5"} py-3 text-left transition-[box-shadow,color] duration-150 ${
                 active === i ? "shadow-[inset_0_0_0_1px_var(--ink)]" : "shadow-[inset_0_0_0_1px_var(--line-2)]"
               }`}
             >
-              <span className="text-13 text-hi">{s.label}</span>
+              <span className={`${many ? "text-12" : "text-13"} [overflow-wrap:anywhere] text-hi`}>{s.label}</span>
               {s.sub && <span className="mt-0.5 text-11 text-faint">{s.sub}</span>}
             </button>
             {i < list.length - 1 && (
               <span
                 aria-hidden
                 className={`relative flex items-center justify-center ${
-                  vertical ? "h-7 w-full" : "h-7 w-full sm:h-auto sm:w-9"
+                  vertical ? "h-7 w-full" : `h-7 w-full sm:h-auto ${many ? "sm:w-5" : "sm:w-9"}`
                 }`}
               >
                 <span className={`absolute bg-line-2 ${vertical ? "h-full w-px" : "h-full w-px sm:h-px sm:w-full"}`} />

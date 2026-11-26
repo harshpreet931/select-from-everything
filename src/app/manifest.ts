@@ -15,10 +15,12 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "browser",
     lang: "en",
     dir: "ltr",
-    background_color: "#fdfbf7",
-    theme_color: "#fdfbf7",
+    // the paper, so the splash and the tab strip match the page before it paints
+    background_color: "#f7f6f2",
+    theme_color: "#f7f6f2",
     categories: ["education", "books", "developer"],
     icons: [
+      // the svg is the 16px-tuned glyph on the display tile; the pngs carry the faint book-colour rim
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png" },

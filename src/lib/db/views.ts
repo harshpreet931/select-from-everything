@@ -280,7 +280,7 @@ export type SessionOp =
   | {
       sql: string;
       out?: string;
-      tone?: "ref" | "live" | "dead" | "meta" | "hot" | "accent" | "mute";
+      tone?: "ref" | "live" | "dead" | "meta" | "hot" | "mute";
       /** this statement blocks: "waits for T1: ShareLock on transaction 754" */
       wait?: string | boolean;
       /** a blocked statement finishing */

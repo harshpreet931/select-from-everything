@@ -162,7 +162,7 @@ pnpm sql-check --engine=native --update content/<part>/<chapter>.mdx   # for `na
 - one line each.
 </Keylines>
 
-<C k="ref">blue word</C>    colours a word to match a figure (ref | live | dead | meta | hot)
+<C k="ref">blue word</C>    a glyph chip: the word in its colour and shape, to match a figure (ref | live | dead | meta | hot | mute)
 <Since v={17} />            "pg 17+"            <Since std="SQL:2023" />   "SQL:2023"
 <Since only />              "postgres only"     <Since v={19} preview />   "postgres 19"
 <Defs><dt>term</dt><dd>meaning</dd></Defs>
@@ -240,7 +240,7 @@ all global in mdx (no import). bespoke figures import them from `@/components/db
 | `<BTree lab={{ order, rules, presets }} />` or `<BTree trace … />` | a b+tree: the lab inserts, searches and range-scans with splits stepped; the captured form draws a real nbtree with high keys, sibling links and heap TIDs | types keys, steps splits |
 | `<PlanTree plan mode="tree" show={["est","actual","buffers"]} />` | an EXPLAIN tree (raw `FORMAT JSON` works), estimates next to actuals, misestimates in dead (only for nodes that ran to completion; nodes under a Limit or the inner side of a semi join get a neutral "stopped early"). `mode="volcano"` steps `next()` calls (plan nodes need `withSim()` from `@/lib/db/sim/volcano`) | hovers, or presses next() |
 | `<JoinLab left right on algos kind logical workMem />` | two small tables and a join: nested loop, index nested loop, hash, merge, with cursors, buckets, comparison counters. `logical` draws the filtered cross product | switches algorithm, steps, adds a duplicate, shuffles, slides work_mem |
-| `<BufferPool lab={{ frames, policy, workload, ring }} />` or `trace` | buffer frames with usage counts, pins, dirty corners (accent), the clock hand, hits and reads | steps a workload, changes frames and policy |
+| `<BufferPool lab={{ frames, policy, workload, ring }} />` or `trace` | buffer frames with usage counts, pins, dirty pages (a half-filled dot in hi), the clock hand, hits and reads | steps a workload, changes frames and policy |
 | `<WalStrip trace mode="log" \| "recovery" \| "aries" />` | WAL records on an LSN ruler, flushed vs not, redo and checkpoint pointers; recovery replays onto pages; aries adds the three textbook passes | steps |
 | `<PgStepper trace panels={["lanes", "page:accounts", "chain:accounts:id=1", "btree:accounts_pkey", "pool", "wal", "locks", "plan", "result:T1"]} />` | the "MemoryStepper of databases": a trace's sessions on the left, any panels on the right, what changed lit hot | steps |
 | `<HeapFile view />` (or `heapFileFromTrace`) | a table's pages as bars: live, dead, free, plus visibility map bits | looks, or steps |
@@ -306,10 +306,10 @@ rules:
 
 - `"use client"` if it's interactive. import the stepper with `import { useStepper, StepControls } from "@/components/viz/stepper"` (never from `@/components/viz`, that pulls in server code).
 - **props must be serialisable.** mdx renders on the server: pass data, not functions. behaviour that depends on an option becomes a data map keyed by the option.
-- **colour only from tokens.** css variables `--bg --ink --hi --mute --faint --line --line-2 --well --well-2 --accent` and the five semantic ones; tailwind classes exist for all of them. the default tailwind palette is off on purpose.
-- **semantic colours mean one thing, always** (the full map is in DESIGN.md): `ref` = an address or pointer (ctid, index entry → row, child and sibling links, cursors). `live` = visible, matching, committed, durable, correct. `dead` = dead tuples, aborted versions, anomalies, errors, deadlock cycles, bad plans. `meta` = machinery (page and tuple headers, infomask, snapshots, the lock manager, the catalog, WAL headers). `hot` = look here (the current step, row or operator, the record just appended, buffer reads). a **dirty page is not a bug**: it's `accent`, never `dead`. waiting and in-progress are dashed and mute. never colour-code sessions.
+- **colour only from tokens.** css variables `--bg --ink --hi --mute --faint --line --line-2 --edge --well --well-2 --grid --dot --book`, the `--code-*` palette and the five semantic ones (the list is in DESIGN.md); tailwind classes exist for all of them. `--book` is wayfinding only, never a meaning inside a figure. the default tailwind palette is off on purpose.
+- **semantic colours mean one thing, always** (the full map is in DESIGN.md): `ref` = an address or pointer (ctid, index entry → row, child and sibling links, cursors). `live` = visible, matching, committed, durable, correct. `dead` = dead tuples, aborted versions, anomalies, errors, deadlock cycles, bad plans. `meta` = machinery (page and tuple headers, infomask, snapshots, the lock manager, the catalog, WAL headers). `hot` = look here (the current step, row or operator, the record just appended, buffer reads). a **dirty page is not a bug**: it's a half-filled dot in `hi` ink, never `dead`. waiting and in-progress are dashed and mute. never colour-code sessions.
 - **provenance.** a figure that says what postgres does draws a captured trace, or a simulator that's tested against one, and shows `<Provenance />`. hand-drawn data is only for textbook material and "the standard allows".
-- **type:** prose is Crimson Pro, headings Cormorant Garamond, figures JetBrains Mono. narration under a figure is serif. sizes `text-11 … text-18`.
+- **type:** prose is Piazzolla (`font-body`), titles Redaction (`font-title`), ui labels Geist (`font-ui`), figures and code Geist Mono (`font-mono`). narration under a figure is `font-body`, legends and labels `font-ui`. sizes `text-11 … text-18`, tabular numbers on values. the faces have no arrow glyphs: draw arrows in svg.
 - **controls:** config rows (`key =` in `text-faint`), options as `.word` buttons with `aria-pressed`, actions as `.act` / `.act.solid`, sliders `input[type=range].slider`. name actions as verbs ("run the update", "fill until it splits").
 - **frames:** wells with inset hairlines, `rounded-md` inside a figure. no heavy shadows, no gradients, no glow.
 - **motion:** only to explain, under ~300ms for ui state, `ease-sfe`. respect `prefers-reduced-motion` (jump to the end state, never autoplay).

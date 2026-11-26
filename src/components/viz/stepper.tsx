@@ -115,7 +115,17 @@ export function useStepper(count: number, opts: { interval?: number; loop?: bool
 
 export type Stepper = ReturnType<typeof useStepper>;
 
-/** play / back / step / reset, a counter, and a scrubber. */
+const Chevron = ({ dir }: { dir: 1 | -1 }) => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+    <path d={dir === 1 ? "M5 3 L9.5 7 L5 11" : "M9 3 L4.5 7 L9 11"} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/**
+ * back / step / play / reset, and a scrubber drawn as one dot per step (past filled, now hot,
+ * future an outline). the range input sits on top of the dots, invisible, so the whole row is
+ * the hit area and the keyboard still works. over 16 steps the dots become a track.
+ */
 export function StepControls({
   s,
   label = "step",
@@ -127,34 +137,43 @@ export function StepControls({
   className?: string;
   compact?: boolean;
 }) {
+  const pips = s.count <= 16;
   return (
-    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-2 ${className}`}>
-      <button className="act !px-2.5" onClick={s.prev} disabled={s.atStart} aria-label="previous step">
-        ←
+    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 ${className}`}>
+      <button className="fx-btn step icon" onClick={s.prev} disabled={s.atStart} aria-label="previous step">
+        <Chevron dir={-1} />
       </button>
-      <button className="act solid min-w-[7.5ch]" onClick={s.next} disabled={s.atEnd} aria-label="next step">
-        step →
+      <button className="fx-btn step solid min-w-[6.5rem]" onClick={s.next} disabled={s.atEnd} aria-label="next step">
+        step <Chevron dir={1} />
       </button>
       {!compact && (
-        <button className="act min-w-[7ch]" onClick={s.toggle} aria-label={s.playing ? "pause" : "play"}>
+        <button className="fx-btn step min-w-[4.75rem]" onClick={s.toggle} aria-label={s.playing ? "pause" : "play"}>
           {s.playing ? "pause" : "play"}
         </button>
       )}
-      <button className="act" onClick={s.reset} disabled={s.atStart && !s.playing} aria-label="reset">
+      <button className="fx-btn step" onClick={s.reset} disabled={s.atStart && !s.playing} aria-label="reset">
         reset
       </button>
-      <div className="ml-2 flex min-w-[10ch] flex-1 items-center gap-3">
-        <input
-          type="range"
-          min={0}
-          max={s.count - 1}
-          value={s.i}
-          onChange={(e) => s.go(Number(e.target.value))}
-          aria-label="scrub through steps"
-          className="scrub hidden min-w-0 flex-1 sm:block"
-        />
-        <span className="ml-auto text-12 whitespace-nowrap text-faint tabular">
-          {label} {s.i + 1}/{s.count}
+      <div className="ml-1 flex min-w-[9rem] flex-1 items-center gap-3">
+        <div className="fx-scrub min-w-0 flex-1">
+          <input type="range" min={0} max={s.count - 1} value={s.i} onChange={(e) => s.go(Number(e.target.value))} aria-label="scrub through steps" />
+          {pips ? (
+            <span className="fx-pips" aria-hidden>
+              {Array.from({ length: s.count }, (_, j) => (
+                <span key={j} className={`fx-pip ${j < s.i ? "past" : j === s.i ? "now" : ""}`}>
+                  <i />
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="fx-track" aria-hidden>
+              <b style={{ width: `${(s.i / Math.max(1, s.count - 1)) * 100}%` }} />
+              <i style={{ left: `${(s.i / Math.max(1, s.count - 1)) * 100}%` }} />
+            </span>
+          )}
+        </div>
+        <span className="fx-ui shrink-0 text-[13px] whitespace-nowrap text-faint tabular">
+          {label} <span className="text-hi">{s.i + 1}</span>/{s.count}
         </span>
       </div>
     </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Chip, Legend, NARR, Narration, Provenance, Row, Words, ring, statusLook, tid, tint, useReducedMotion } from "@/components/figures/kit";
+import { Chip, Dot, DotRun, Legend, NARR, Narration, Provenance, Row, Words, ring, statusLook, tid, tint, useDotMotion, useReducedMotion, type DotKind, type DotTone } from "@/components/figures/kit";
 import type { PgTrace } from "@/lib/db/pgtrace";
 import type { ChainView, Source, Tuple, Viewer } from "@/lib/db/views";
 import { HEAP_HOT_UPDATED, HEAP_ONLY_TUPLE, freshReader, removable, snapText, visible, type Reader } from "@/lib/db/visibility";
@@ -26,6 +26,36 @@ import { describeChain } from "@/lib/db/describe";
 
 type V = Tuple & { block: number };
 
+/**
+ * one version as dots: the header column (meta) holds xmin on top and xmax below (a ring while
+ * nobody has stamped it), the body is the row: live if this snapshot sees it, a dashed ring while
+ * its writer is in progress, a hollow ring once it's dead to everyone.
+ */
+function TupleDots({ id, tone, kind, xmax }: { id: string; tone: DotTone; kind: DotKind; xmax: boolean }) {
+  const p = 9;
+  return (
+    <svg width={p * 8} height={p * 2} viewBox={`0 0 ${p * 8} ${p * 2}`} className="df block overflow-visible" aria-hidden>
+      <g className="df-lit">
+        <Dot cx={p / 2} cy={p / 2} p={p} t="meta" />
+        <Dot cx={p / 2} cy={p * 1.5} p={p} t="meta" k={xmax ? "fill" : "ring"} g={`${id}-xmax`} />
+        {Array.from({ length: 12 }, (_, i) => (
+          <Dot key={i} cx={p * (1.6 + (i % 6))} cy={p * (0.5 + Math.floor(i / 6))} p={p} t={tone} k={kind} o={0.82 + ((i * 7) % 5) * 0.045} g={`${id}-body`} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+const Link = ({ on, redirect }: { on: boolean; redirect?: boolean }) => (
+  <svg width="26" height="12" viewBox="0 0 26 12" className="block overflow-visible" aria-hidden>
+    {on ? (
+      <DotRun pts={[[0, 6], [5, 6], [10, 6], [15, 6], [20, 6], [24, 6]]} tone="ref" r={1.1} dashed={redirect} />
+    ) : (
+      <circle cx={13} cy={6} r={1.2} fill="var(--line-2)" />
+    )}
+  </svg>
+);
+
 
 function Card({ v, view, reader, hot }: { v: V; view: ChainView; reader?: Reader; hot?: boolean }) {
   if (v.lpFlags === "redirect")
@@ -44,6 +74,7 @@ function Card({ v, view, reader, hot }: { v: V; view: ChainView; reader?: Reader
   const heapOnly = (v.infomask2 ?? 0) & HEAP_ONLY_TUPLE;
   const hotUpd = (v.infomask2 ?? 0) & HEAP_HOT_UPDATED;
   const data = Object.entries(v.data ?? {}).slice(0, 3);
+  const dots: { t: DotTone; k: DotKind } = dead ? { t: "dead", k: "ring" } : st.dashed ? { t: "mute", k: "wait" } : vis?.visible ? { t: "live", k: "fill" } : st.tone === "dead" ? { t: "dead", k: "ring" } : { t: "dot", k: "fill" };
   return (
     <div
       className="relative min-w-[8.5rem] rounded-md bg-well px-2.5 py-1.5 text-11 transition-[box-shadow,background-color,opacity] duration-200 ease-sfe @min-[520px]:text-12"
@@ -72,6 +103,9 @@ function Card({ v, view, reader, hot }: { v: V; view: ChainView; reader?: Reader
             </Chip>
           ) : null}
         </span>
+      </div>
+      <div className="mt-1.5" data-v={`${v.block},${v.lp}`}>
+        <TupleDots id={`v${v.block}-${v.lp}`} tone={dots.t} kind={dots.k} xmax={!!v.xmax} />
       </div>
       <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
         <span className="text-meta">xmin</span>
@@ -102,8 +136,27 @@ export function ChainDiagram({ view, reader, hot = [], compact }: { view: ChainV
   const vs = view.versions;
   const key = (v: { block: number; lp: number }) => `${v.block},${v.lp}`;
   const next = (v: V) => (v.lpFlags === "redirect" ? `${v.block},${v.redirect}` : v.ctid ? `${v.ctid[0]},${v.ctid[1]}` : null);
+  // a step that writes: a new version lights in, its old one's xmax dot fills, and a version
+  // that just became dead to every snapshot drains to rings
+  const m = useDotMotion<HTMLDivElement>();
+  const last = useRef<{ keys: Set<string>; dead: Set<string>; xmax: Set<string> } | null>(null);
+  useEffect(() => {
+    const now = {
+      keys: new Set(vs.map(key)),
+      dead: new Set(vs.filter((v) => v.lpFlags === "normal" && removable(v, view.xact, view.horizon)).map(key)),
+      xmax: new Set(vs.filter((v) => v.xmax).map(key)),
+    };
+    const before = last.current;
+    last.current = now;
+    if (!before) return;
+    const sel = (k: string, part: string) => m.q(`[data-g="v${k.replace(",", "-")}-${part}"]`);
+    [...now.keys].filter((k) => !before.keys.has(k)).forEach((k, j) => m.light(sel(k, "body"), { delay: 140 + j * 120, stagger: 22 }));
+    [...now.xmax].filter((k) => !before.xmax.has(k)).forEach((k) => m.light(sel(k, "xmax"), { dur: 520 }));
+    [...now.dead].filter((k) => !before.dead.has(k)).forEach((k) => m.drain(sel(k, "body"), { stagger: 45, dur: 900 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
   return (
-    <div className="min-w-0" role="img" aria-label={describeChain(view)}>
+    <div ref={m.ref} className="min-w-0" role="img" aria-label={describeChain(view)}>
       {view.index?.length ? (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 text-11">
           <span className="text-faint">index</span>
@@ -121,12 +174,12 @@ export function ChainDiagram({ view, reader, hot = [], compact }: { view: ChainV
           return (
             <Fragment key={key(v)}>
               {i > 0 && (
-                <span className="flex items-center px-0.5 text-12" style={{ color: linked ? "var(--ref)" : "var(--line-2)" }} aria-hidden title={linked ? "t_ctid" : undefined}>
-                  {linked ? (vs[i - 1].lpFlags === "redirect" ? "⇢" : "→") : "·"}
+                <span className="flex items-center px-0.5" aria-hidden title={linked ? "t_ctid" : undefined}>
+                  <Link on={linked} redirect={vs[i - 1].lpFlags === "redirect"} />
                 </span>
               )}
               <div className="flex flex-col">
-                <span className="h-3.5 text-center text-[10px] leading-3 text-ref">{pointed ? "↓ index" : ""}</span>
+                <span className="h-3.5 text-center text-[10px] leading-3 text-ref">{pointed ? "index" : ""}</span>
                 <Card v={v} view={view} reader={reader} hot={hot.includes(key(v))} />
               </div>
             </Fragment>

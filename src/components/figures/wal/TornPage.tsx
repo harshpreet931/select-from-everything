@@ -31,7 +31,7 @@ const FRAMES: Record<"off" | "on", Frame[]> = {
 
 const FILL: Record<Half, { bg: string; label: string; dash?: boolean }> = {
   old: { bg: "var(--well-2)", label: "old" },
-  new: { bg: "color-mix(in srgb, var(--accent) 22%, transparent)", label: "new" },
+  new: { bg: "color-mix(in oklab, var(--hi) 14%, transparent)", label: "new" },
   writing: { bg: "color-mix(in srgb, var(--hot) 22%, transparent)", label: "new" },
   image: { bg: "color-mix(in srgb, var(--live) 20%, transparent)", label: "from image" },
 };
@@ -76,7 +76,7 @@ function Run({ frames }: { frames: Frame[] }) {
       <Narration minLines={3} tag={f.verdict === "ok" ? "recovered" : f.verdict === "bad" ? "broken" : undefined}>
         {f.note}
       </Narration>
-      <Legend items={[["accent", "changed, not yet on disk"], ["hot", "being written"], ["live", "restored from the image"], ["dead", "torn"]]} />
+      <Legend items={[["hi", "changed, not yet on disk", "half"], ["hot", "being written"], ["live", "restored from the image"], ["dead", "torn"]]} />
       <StepControls s={s} compact={reduce} />
     </div>
   );

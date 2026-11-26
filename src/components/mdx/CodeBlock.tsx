@@ -17,7 +17,7 @@ import { site } from "@/lib/site";
 // codemirror only loads when someone presses "edit"
 const SqlEditor = dynamic(() => import("@/components/code/SqlEditor").then((m) => m.SqlEditor), {
   ssr: false,
-  loading: () => <div className="min-h-32 px-5 py-4 font-mono text-12 text-faint">loading the editor…</div>,
+  loading: () => <div className="min-h-32 px-5 py-4 font-ui text-13 text-faint">loading the editor…</div>,
 });
 
 type PreProps = ComponentProps<"pre"> & {
@@ -163,30 +163,33 @@ export function CodeBlock(props: PreProps) {
   const stopped = !!(result?.timedOut || result?.aborted);
 
   return (
-    <div ref={frame} className="code-frame my-9 overflow-hidden rounded-md bg-well shadow-[inset_0_0_0_1px_var(--line)]">
-      <div className="flex min-h-10 items-center justify-between gap-3 border-b border-line py-1 pr-1.5 pl-4">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+    <div
+      ref={frame}
+      className={`code-frame relative my-9 overflow-hidden rounded-[10px] bg-well shadow-[var(--surface)] ${running ? "running" : ""}`}
+    >
+      <div className="flex min-h-[46px] items-center justify-between gap-3 border-b border-line py-1 pr-2 pl-4">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           {title ? (
-            <span className="truncate font-mono text-12 text-ink">{label}</span>
+            <span className="truncate font-mono text-13 font-medium text-hi">{label}</span>
           ) : (
-            <span className="font-display text-[0.95rem] text-accent italic">{label}</span>
+            <span className="font-ui text-12 text-mute">{label}</span>
           )}
           {isSql && block && (block.run || block.native) && (
-            <span className="font-mono text-11 text-faint">
+            <span className="rounded-xs px-1.5 font-mono text-[0.71875rem] leading-[18px] text-mute shadow-[inset_0_0_0_1px_var(--line-2)]">
               {db === "empty" ? "empty db" : `db=${db}`}
               {block.ext.length > 0 && <> · ext={block.ext.join(",")}</>}
               {block.setup.length > 0 && <> · setup={block.setup.join(",")}</>}
               {block.session && <> · session {block.session}</>}
             </span>
           )}
-          {edited && <span className="font-display text-[0.9rem] text-hot italic">edited</span>}
+          {edited && <span className="font-ui text-12 font-medium text-hot">edited</span>}
         </span>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           {canRun && (
             <>
               {editing && edited && (
                 <button
-                  className="word !min-h-7 !px-2"
+                  className="act max-sm:!px-2.5"
                   onClick={() => {
                     onEdit(original);
                     runner.clear();
@@ -195,11 +198,11 @@ export function CodeBlock(props: PreProps) {
                   reset
                 </button>
               )}
-              <button className="word !min-h-7 !px-2" onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
+              <button className="act max-sm:!px-2.5" onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
                 {editing ? "done" : "edit"}
               </button>
               <button
-                className="act solid !min-h-7 !px-2.5 !text-12"
+                className="act solid run !rounded-full !px-4"
                 onClick={running ? runner.stop : doRun}
                 onMouseEnter={warm}
                 title={
@@ -212,14 +215,12 @@ export function CodeBlock(props: PreProps) {
               </button>
             </>
           )}
-          <button onClick={copy} className="word !min-h-7 !px-2" aria-label="copy code" data-on={copied ? "" : undefined}>
-            {copied ? "copied" : "copy"}
-          </button>
+          <CopyButton copied={copied} onClick={copy} />
         </div>
       </div>
 
       {block?.session && priorBlocks > 0 && (
-        <div className="border-b border-line px-4 py-1.5 font-mono text-11 text-faint">
+        <div className="border-b border-line px-4 py-2 font-ui text-12 text-faint">
           continues session <span className="text-mute">{block.session}</span> ({priorBlocks} earlier block{priorBlocks === 1 ? "" : "s"} run
           first)
           {chainEdited && <span className="text-hot"> · an earlier block was edited</span>}
@@ -242,9 +243,9 @@ export function CodeBlock(props: PreProps) {
       )}
 
       {isSql && block && (live || goldenView || blocked || block.native) ? (
-        <div className="border-t border-line px-4 py-3" aria-live="polite">
+        <div className="border-t border-line px-4 pt-3 pb-4" aria-live="polite">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <span className="font-display text-[0.95rem] text-accent italic">
+            <span className="font-ui text-[0.78125rem] text-mute">
               {running
                 ? phaseText(runner.phase, runner.status, db)
                 : live
@@ -256,7 +257,7 @@ export function CodeBlock(props: PreProps) {
                       : ""}
             </span>
             {result && !result.fatal && !stopped && (
-              <span className="font-mono text-11 text-faint tabular">
+              <span className="font-ui text-12 text-faint tabular">
                 ran in {Math.max(1, Math.round(result.execMs))} ms · fresh {db} database
               </span>
             )}
@@ -319,13 +320,36 @@ export function CodeBlock(props: PreProps) {
         </div>
       ) : (
         output && (
-          <div className="border-t border-line px-4 py-3">
-            <div className="mb-1 font-display text-[0.95rem] text-accent italic">output</div>
-            <div className="overflow-x-auto font-mono text-13 leading-[1.7] whitespace-pre text-hi">{output}</div>
+          <div className="border-t border-line px-4 pt-3 pb-4">
+            <div className="mb-1.5 font-ui text-[0.78125rem] text-mute">output</div>
+            <div className="overflow-x-auto font-mono text-[0.84375rem] leading-[1.65] whitespace-pre text-hi tabular">{output}</div>
           </div>
         )
       )}
     </div>
+  );
+}
+
+/** copy, as a 40px icon button. the label swaps to "copied" for a moment. */
+function CopyButton({ copied, onClick }: { copied: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="grid size-10 place-items-center rounded-md text-mute transition-colors duration-150 hover:bg-well-2 hover:text-hi"
+      aria-label={copied ? "copied" : "copy code"}
+      title={copied ? "copied" : "copy"}
+    >
+      {copied ? (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+          <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+          <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+          <path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" />
+        </svg>
+      )}
+    </button>
   );
 }
 

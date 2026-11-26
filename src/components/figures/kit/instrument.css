@@ -1,0 +1,238 @@
+/* the lit instrument: how every figure looks, at the kit level. imported once from the kit
+   (kit/index.ts, db/index.ts, viz/index.ts); next dedups it. token values live in
+   src/app/globals.css; this file only says which token goes where.
+   the same layer order tailwind declares, repeated so this file is safe whichever loads first. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* the well itself (.ticks / .inst: well + rim + radius 12) is in globals.css. */
+  /* a panel inside a figure (a tuple card, a side panel): one more step, a hairline, no rim */
+  .inst-sub {
+    border-radius: 8px;
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  /* a fine dot grid behind a drawing that is itself a field (never behind prose) */
+  .inst-grid {
+    background-image: radial-gradient(circle, var(--grid, var(--line-2)) 0.9px, transparent 1.2px);
+    background-size: 12px 12px;
+    background-position: 6px 6px;
+  }
+
+  /* ---- type inside an instrument: labels and values in Geist Mono, lining tabular figures */
+  .figure-body,
+  [data-stepper],
+  .df {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .df text {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  /* the ui words of a figure (legends, control labels): Geist */
+  .fx-ui {
+    font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* ---- dots */
+  .df circle,
+  .df path,
+  .df g[data-k] {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .df-lit circle,
+  .df-lit path,
+  .df-lit g {
+    transition-property: fill, fill-opacity, stroke, stroke-opacity, opacity;
+    transition-duration: var(--d-fig, 320ms);
+    transition-timing-function: var(--ease);
+  }
+  [data-df-click] {
+    cursor: pointer;
+  }
+
+  /* ---- stepper buttons: 44px targets (.act/.word in globals.css are 34px with a 42px hit area) */
+  .fx-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--edge, var(--line-2));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--hi);
+    font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif);
+    font-size: 14px;
+    font-weight: 450;
+    white-space: nowrap;
+    user-select: none;
+    transition:
+      background-color 150ms var(--ease),
+      border-color 150ms var(--ease),
+      color 150ms var(--ease),
+      scale 150ms var(--ease);
+  }
+  .fx-btn:hover {
+    background: var(--well-2);
+    color: var(--hi);
+    border-color: var(--edge, var(--mute));
+  }
+  .fx-btn:active {
+    scale: 0.96;
+  }
+  .fx-btn:disabled {
+    opacity: 0.38;
+    pointer-events: none;
+  }
+  .fx-btn.solid {
+    background: var(--hi);
+    border-color: var(--hi);
+    color: var(--bg);
+  }
+  .fx-btn.solid:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
+  }
+  .fx-btn.step {
+    min-height: 44px;
+  }
+  .fx-btn.icon {
+    width: 44px;
+    padding: 0;
+  }
+  .fx-btn svg {
+    flex: none;
+  }
+
+  /* ---- the dot scrubber: one dot per step, a transparent range input on top for the hit area */
+  .fx-scrub {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 0;
+  }
+  .fx-scrub input[type="range"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .fx-scrub input[type="range"]:focus-visible + .fx-pips {
+    outline: 2px solid var(--book, var(--hi));
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+  .fx-pips {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+    pointer-events: none;
+  }
+  .fx-pip {
+    flex: 1 1 0;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+  }
+  .fx-pip i {
+    display: block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.2px var(--edge, var(--line-2));
+    transition:
+      background-color var(--d-fig, 320ms) var(--ease),
+      box-shadow var(--d-fig, 320ms) var(--ease),
+      scale var(--d-fig, 320ms) var(--ease);
+  }
+  .fx-pip.past i {
+    background: var(--dot, var(--ink));
+    box-shadow: none;
+  }
+  .fx-pip.now i {
+    background: var(--hot);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--hot) 24%, transparent);
+    scale: 1.25;
+  }
+  /* long runs: a continuous track instead of pips */
+  .fx-track {
+    position: relative;
+    height: 3px;
+    width: 100%;
+    border-radius: 2px;
+    background: var(--line-2);
+    pointer-events: none;
+  }
+  .fx-track b {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 2px;
+    background: var(--dot, var(--ink));
+    transition: width var(--d-fig, 320ms) var(--ease);
+  }
+  .fx-track i {
+    position: absolute;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    margin: -5.5px 0 0 -5.5px;
+    border-radius: 50%;
+    background: var(--hot);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--hot) 24%, transparent);
+    transition: left var(--d-fig, 320ms) var(--ease);
+  }
+
+  /* ---- legend: each tone wears its shape */
+  .fx-legend {
+    font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif);
+    font-size: 12.5px;
+    color: var(--mute);
+  }
+}
+
+/* the glow: lit dots in the dark theme only, a 2.4px gaussian (DotGlow) */
+:root[data-theme="dark"] .df-lit {
+  filter: var(--df-glow, none);
+}
+
+/* motion preferences: keep colour and opacity changes, drop movement */
+@media (prefers-reduced-motion: reduce) {
+  .fx-pip i,
+  .fx-track b,
+  .fx-track i {
+    transition-property: background-color, box-shadow;
+  }
+  .df-wait-pulse {
+    animation: none !important;
+  }
+}
+
+/* a lock wait, pulsing while it is the step you are on (SessionLanes). paused offscreen */
+@keyframes fx-wait {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+.df-wait-pulse {
+  animation: fx-wait 1.6s ease-in-out infinite;
+}
+[data-offscreen] .df-wait-pulse {
+  animation-play-state: paused;
+}

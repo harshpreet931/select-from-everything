@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StepControls, useStepper } from "@/components/viz/stepper";
-import { Heads, Legend, Narration, Provenance, Row, Words, fmt, headId, tint, tv, useReducedMotion, useSvgId, useWidth, type Ink, type LegendItem } from "@/components/figures/kit";
+import { DotGlow, DotRun, Legend, Narration, Provenance, Row, Words, fmt, tint, tv, useDotMotion, useReducedMotion, useSvgId, useWidth, vcurvePts, type Ink, type LegendItem, type Pt } from "@/components/figures/kit";
 import type { BTreeNode, BTreeView, Source, Tid } from "@/lib/db/views";
 import { traceBTree } from "@/lib/db/fromTrace";
 import { cmpKey } from "@/lib/db/keys";
@@ -26,6 +26,7 @@ const CELL_H = 26;
 const LEVEL_GAP = 58;
 const NODE_GAP = 16;
 const GUTTER = 50; // level labels
+const HDR = 10; // the meta header column at the left of every page
 
 type Cell = { text: string; kind: "key" | "more" | "high"; key?: string | number; i?: number; full?: string };
 
@@ -93,7 +94,7 @@ function layout(v: BTreeView, collapse: number, pageCollapse: number) {
   const byId = new Map<string, Box>();
   const sizeOf = (id: string): Omit<Box, "x" | "y"> => {
     const n = v.nodes[id];
-    let x = 0;
+    let x = HDR;
     const cells = cellsOf(n, collapse).map((c) => {
       const w = Math.max(c.kind === "more" ? 64 : 26, c.text.length * CH + 12);
       const out = { ...c, x, w };
@@ -136,6 +137,10 @@ function layout(v: BTreeView, collapse: number, pageCollapse: number) {
 export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxScale = 1 }: { view: BTreeView; collapse?: number; pageCollapse?: number; heap?: boolean; maxScale?: number }) {
   const id = useSvgId();
   const [wrap, cw] = useWidth<HTMLDivElement>(640);
+  const m = useDotMotion<HTMLDivElement>();
+  const reduce = useReducedMotion();
+  // the dot runs of the links, by "parent>child", so the descent comet can ride them
+  const runs = new Map<string, Pt[]>();
   // fold harder until the tree fits at a readable scale: fewer keys per page first, then fewer pages
   const L = useMemo(() => {
     let best = layout(view, collapse, pageCollapse);
@@ -175,10 +180,57 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
   const bw = Math.min(70, span / Math.max(1, blocks.length) - 8);
   const bx = (i: number) => GUTTER + i * (span / Math.max(1, blocks.length)) + (span / Math.max(1, blocks.length) - bw) / 2;
 
+  // the descent: when the search path changes, a comet runs it, root to leaf (and along the
+  // sibling links for a range), riding the same dots the links are drawn with
+  const pathKey = (view.path ?? []).join(">");
+  const lastPath = useRef<string | null>(null);
+  useEffect(() => {
+    const before = lastPath.current;
+    lastPath.current = pathKey;
+    if (before === null || before === pathKey || !view.path || view.path.length < 2) return;
+    const route: Pt[] = [];
+    view.path.slice(1).forEach((to, i) => route.push(...(runs.get(`${view.path![i]}>${to}`) ?? [])));
+    if (route.length > 1) m.comet(route, { tone: "hot", r: 3.6, tail: 9, dur: Math.min(1500, 340 + route.length * 9) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathKey]);
+
+  // a split: the new page grows out of the page that split, and every page on the level
+  // slides over to make room (the slide is the css transition on each page's transform)
+  const pos = useRef(new Map<string, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const before = pos.current;
+    const now = new Map(L.boxes.map((b) => [b.id, { x: b.x, y: b.y }]));
+    pos.current = now;
+    if (!before.size || reduce || !m.ref.current) return;
+    const born = L.boxes.filter((b) => b.n && !before.has(b.id));
+    if (!born.length) return;
+    // the page it came from: the one marked split, else the parent's old spot, else its left neighbour
+    const from = (b: (typeof L.boxes)[number]) => {
+      const src = (view.split && before.get(view.split)) || [...before.entries()].find(([k]) => b.n?.level !== undefined && view.nodes[k]?.level === b.n.level && view.nodes[k]?.right === b.id)?.[1];
+      return src ?? (b.n?.kids?.length ? before.get(b.n.kids[0]) : undefined);
+    };
+    born.forEach((b) => {
+      const el = m.ref.current!.querySelector(`[data-box="${CSS.escape(b.id)}"]`);
+      const f = from(b);
+      if (!el || !f) return;
+      el.animate(
+        [
+          { transform: `translate(${f.x}px, ${f.y}px)`, opacity: 0.25 },
+          { transform: `translate(${b.x}px, ${b.y}px)`, opacity: 1 },
+        ],
+        { duration: 560, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [L]);
+
   return (
     <div ref={wrap} className="min-w-0 overflow-x-auto">
-      <svg width={natural * s} height={H * s} viewBox={`0 0 ${natural} ${H}`} className="mx-auto block" style={{ fontFamily: "var(--font-code)" }} role="img" aria-label={describeBTree(view)}>
-        <Heads id={id} tones={["ref", "hot"]} />
+      <div ref={m.ref}>
+      <svg width={natural * s} height={H * s} viewBox={`0 0 ${natural} ${H}`} className="df mx-auto block overflow-visible" style={{ ["--df-glow" as string]: `url(#${id}-glow)` }} role="img" aria-label={describeBTree(view)}>
+        <defs>
+          <DotGlow id={`${id}-glow`} />
+        </defs>
         {/* child pointers, from the gaps between separators */}
         {L.boxes.map((b) => {
           if (!b.n?.kids) return null;
@@ -203,17 +255,9 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
             const tx = k.x + k.w / 2;
             const y1 = b.y + CELL_H;
             const y2 = k.y - 2;
-            out.push(
-              <path
-                key={`${b.id}-${j}`}
-                d={`M${gx} ${y1} C${gx} ${y1 + LEVEL_GAP * 0.5}, ${tx} ${y2 - LEVEL_GAP * 0.5}, ${tx} ${y2}`}
-                fill="none"
-                stroke={onPath ? "var(--hot)" : "var(--ref)"}
-                strokeWidth={onPath ? 1.75 : 1}
-                opacity={onPath ? 1 : 0.55}
-                markerEnd={`url(#${headId(id, onPath ? "hot" : "ref")})`}
-              />,
-            );
+            const pts = vcurvePts(gx, y1 + 1, tx, y2 - 2, onPath ? 5 : 6);
+            runs.set(`${b.id}>${kid}`, pts);
+            out.push(<DotRun key={`${b.id}-${j}`} pts={pts} tone={onPath ? "hot" : "ref"} r={onPath ? 1.3 : 1.05} dim={!onPath && path.size > 0} />);
           });
           // pointers into a folded run of pages: one dashed line from the folded keys
           const gapBox = hidden ? L.boxes.find((g) => g.gap && Math.abs(g.y - (b.y + CELL_H + LEVEL_GAP)) < 2) : undefined;
@@ -223,7 +267,7 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
             const tx = gapBox.x + gapBox.w / 2;
             const y1 = b.y + CELL_H;
             const y2 = gapBox.y - 2;
-            out.push(<path key={`${b.id}-gap`} d={`M${gx} ${y1} C${gx} ${y1 + LEVEL_GAP * 0.5}, ${tx} ${y2 - LEVEL_GAP * 0.5}, ${tx} ${y2}`} fill="none" stroke="var(--ref)" strokeWidth={1} strokeDasharray="3 3" opacity={0.45} />);
+            out.push(<DotRun key={`${b.id}-gap`} pts={vcurvePts(gx, y1 + 1, tx, y2 - 2, 6)} tone="ref" r={1} dashed dim end={false} />);
           }
           return out;
         })}
@@ -236,14 +280,18 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
           if (!next) return null;
           const y = b.y + CELL_H / 2;
           const walked = !!r && step.has(`${b.id}>${r.id}`);
-          return <path key={`r-${b.id}`} d={`M${b.x + b.w + 1} ${y} L${next.x - 3} ${y}`} stroke={walked ? "var(--hot)" : "var(--ref)"} strokeWidth={walked ? 1.75 : 0.9} opacity={walked ? 1 : 0.6} markerEnd={`url(#${headId(id, walked ? "hot" : "ref")})`} />;
+          const pts: Pt[] = [];
+          for (let x = b.x + b.w + 3; x <= next.x - 4; x += 5) pts.push([x, y]);
+          if (pts.length && pts[pts.length - 1][0] < next.x - 4) pts.push([next.x - 4, y]);
+          if (r) runs.set(`${b.id}>${r.id}`, pts);
+          return <DotRun key={`r-${b.id}`} pts={pts} tone={walked ? "hot" : "ref"} r={walked ? 1.25 : 0.95} dim={!walked && path.size > 0} />;
         })}
         {/* pages */}
         {L.boxes.map((b) => {
           const on = path.has(b.id);
           const split = view.split === b.id;
           return (
-            <g key={b.id} transform={`translate(${b.x} ${b.y})`} style={{ transition: "transform 240ms var(--ease)" }}>
+            <g key={b.id} data-box={b.id} style={{ transform: `translate(${b.x}px, ${b.y}px)`, transition: reduce ? undefined : "transform 420ms var(--ease)" }}>
               <rect
                 x={0.5}
                 y={0.5}
@@ -255,6 +303,13 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
                 strokeWidth={on || split ? 1.5 : 1}
                 strokeDasharray={b.gap ? "3 3" : split ? "4 2" : undefined}
               />
+              {!b.gap && (
+                <g className="df-lit" aria-hidden>
+                  <circle cx={HDR / 2 + 1} cy={CELL_H / 2 - 4} r={2.2} fill="var(--meta)" />
+                  <circle cx={HDR / 2 + 1} cy={CELL_H / 2 + 4} r={2.2} fill="var(--meta)" opacity={0.85} />
+                  <line x1={HDR + 0.5} x2={HDR + 0.5} y1={5} y2={CELL_H - 5} stroke="var(--line-2)" strokeWidth={0.8} />
+                </g>
+              )}
               {b.cells.map((c, i) => {
                 const isHit = c.kind === "key" && hit !== undefined && String(c.key) === hit;
                 const rng = c.kind === "key" && inRange(c.key) && b.n?.level === 0;
@@ -313,11 +368,12 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
             {tids.map((t, i) => {
               const bi = blocks.indexOf(t.block);
               const x2 = bx(bi) + bw / 2;
-              return <path key={i} d={`M${t.from} ${L.H - 4} C${t.from} ${L.H + 16}, ${x2} ${HEAP_Y - 18}, ${x2} ${HEAP_Y - 2}`} fill="none" stroke="var(--ref)" strokeWidth={0.8} opacity={0.35} />;
+              return <DotRun key={i} pts={vcurvePts(t.from, L.H - 3, x2, HEAP_Y - 3, 7)} tone="ref" r={0.85} dim />;
             })}
             {blocks.map((blk, i) => (
               <g key={blk} transform={`translate(${bx(i)} ${HEAP_Y})`}>
                 <rect x={0.5} y={0.5} width={bw - 1} height={22} rx={3} fill="var(--well-2)" stroke="var(--line-2)" />
+                <circle className="df-lit" cx={6} cy={11} r={2} fill="var(--meta)" />
                 <text x={bw / 2} y={15} textAnchor="middle" fontSize={10.5} fill="var(--ink)">
                   heap {blk}
                 </text>
@@ -326,6 +382,7 @@ export function BTreeDiagram({ view, collapse = 6, pageCollapse = 4, heap, maxSc
           </g>
         )}
       </svg>
+      </div>
     </div>
   );
 }
