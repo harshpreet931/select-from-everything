@@ -4,10 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { flat } from "@/content/curriculum";
 import { readLast } from "@/lib/progress";
-import { TreeField } from "./TreeField";
+import { QuietObject } from "@/components/site/QuietObject";
+import q from "@/components/site/quiet.module.css";
 import s from "./home.module.css";
 
-/** the title page: the book on the left, its instrument on the right (under it on phones) */
+/**
+ * the title page: a flat book-colour field and one small object on it. a filing cabinet: a drawer slides
+ * open, one page lifts out with an amber tab, 42, and the drawer closes. the title is split around it.
+ */
 export function Hero() {
   const [last, setLast] = useState<(typeof flat)[number] | null>(null);
   useEffect(() => {
@@ -16,22 +20,34 @@ export function Hero() {
   }, []);
 
   return (
-    <section className={s.hero} aria-labelledby="home-title">
-      <div className={s.titleCol}>
-        <h1 id="home-title" className={s.h1}>
-          sql, all the way down
-        </h1>
-        <p className={s.byline}>
-          a visual guide to sql, by{" "}
-          <a href="https://harshpreet.com" className={s.link} target="_blank" rel="noreferrer">
-            harshpreet
-          </a>
-        </p>
-        <p className={s.lede}>
-          a free, visual book about SQL and the database underneath it. from your first <code className={s.code}>SELECT</code>{" "}
-          to the bytes on disk, on a real postgres running in your browser.
-        </p>
-        <div className={s.acts}>
+    <section id="home-hero" className={`${q.field} ${s.hero}`} aria-labelledby="home-title">
+      <h1 id="home-title" className="sr-only">
+        sql, all the way down
+      </h1>
+      <div className={s.heroStage}>
+        <div className={q.line} aria-hidden>
+          <span className={`${q.word} ${q.l}`}>select</span>
+          <QuietObject
+            variant="hero"
+            className={`${q.obj} ${s.heroObj}`}
+            label="a filing cabinet turning slowly, one drawer open, one page lifted out with an amber tab: 42"
+          />
+          <span className={`${q.word} ${q.r}`}>from everything</span>
+        </div>
+      </div>
+      <div className={s.heroFoot}>
+        <div>
+          <p className={s.heroLede}>
+            a free book that draws sql instead of describing it, from a single <code>SELECT</code> to the planner and the
+            pages on disk, on a real postgres in your browser.
+          </p>
+          {last && (
+            <p className={s.heroCont}>
+              <Link href={last.href}>continue: {last.title}</Link>
+            </p>
+          )}
+        </div>
+        <div className={s.heroActs}>
           <Link href={flat[0].href} className={`${s.btn} ${s.solid}`}>
             start at the top
           </Link>
@@ -39,17 +55,7 @@ export function Hero() {
             open the contents
           </Link>
         </div>
-        <p className={s.cont}>
-          {last ? (
-            <Link href={last.href} className={s.link}>
-              continue: {last.title}
-            </Link>
-          ) : (
-            <>or scroll, and follow one query all the way down.</>
-          )}
-        </p>
       </div>
-      <TreeField />
     </section>
   );
 }

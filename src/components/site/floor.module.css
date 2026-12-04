@@ -1,0 +1,32 @@
+/* the floor at the bottom of every page: the book-colour field, one small jar, one Object (Footer.tsx) */
+.floor {
+  margin-top: 56px;
+  height: clamp(300px, 34vw, 440px);
+  display: grid;
+  place-items: center;
+}
+.obj {
+  width: 320px;
+  height: 220px;
+}
+.tl,
+.tr {
+  position: absolute;
+  z-index: 3;
+  bottom: 22px;
+}
+.tl {
+  left: var(--gutter);
+}
+.tr {
+  right: var(--gutter);
+}
+@media (max-width: 640px) {
+  .floor {
+    height: 380px;
+    padding-bottom: 24px;
+  }
+  .tr {
+    display: none;
+  }
+}

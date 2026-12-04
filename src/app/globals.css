@@ -57,6 +57,9 @@
   --sql: #0b736f;
   --java-hi: #8f2449;
   --sql-hi: #085c59;
+  /* the flat poster field under white line art (the home hero, the footer floor) */
+  --java-field: #b0305f;
+  --sql-field: #0b736f;
 
   /* legacy link names, kept so older markup keeps working */
   --link: var(--ink);
@@ -114,6 +117,8 @@
   --sql: #4fd0c5;
   --java-hi: #f8a9c6;
   --sql-hi: #8fe3db;
+  --java-field: #8f2449;
+  --sql-field: #085c59;
 
   --code-fg: #e3ded5;
   --code-kw: #9fb8d0;
@@ -140,6 +145,7 @@
 :root {
   --book: var(--sql);
   --book-hi: var(--sql-hi);
+  --book-field: var(--sql-field);
 
   /* type. next/font sets the --nf-* faces on <html> (layout.tsx); every family keeps a system stack */
   --font-title: var(--nf-sym), var(--nf-title), "Iowan Old Style", Georgia, serif; /* Redaction: titles, section heads */
@@ -1160,4 +1166,40 @@ kbd,
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+/* the bar on the home hero's field: white on the book colour, the mark's lit dot in amber.
+   the phone menu inside it is paper, so it takes the paper tokens back (stashed on :root). */
+:root {
+  --paper-ink: var(--ink);
+  --paper-hi: var(--hi);
+  --paper-mute: var(--mute);
+  --paper-line-2: var(--line-2);
+  --paper-edge: var(--edge);
+  --paper-well-2: var(--well-2);
+  --paper-book: var(--book);
+}
+header[data-field] {
+  background-color: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  --ink: #fff;
+  --hi: #fff;
+  --mute: rgb(255 255 255 / 0.86);
+  --line-2: rgb(255 255 255 / 0.42);
+  --edge: rgb(255 255 255 / 0.75);
+  --well-2: rgb(255 255 255 / 0.12);
+  --book: #f0b453;
+}
+header[data-field] :focus-visible {
+  outline-color: #fff;
+}
+header[data-field] #site-menu {
+  --ink: var(--paper-ink);
+  --hi: var(--paper-hi);
+  --mute: var(--paper-mute);
+  --line-2: var(--paper-line-2);
+  --edge: var(--paper-edge);
+  --well-2: var(--paper-well-2);
+  --book: var(--paper-book);
 }

@@ -33,9 +33,13 @@ export function Bar() {
   useEffect(() => watchOutbound(), []);
   const inBook = /^\/learn\/[^/]+/.test(path);
   const isOn = (href: string) => path === href || path.startsWith(href + "/");
+  const onField = useOnField(path === "/");
 
   return (
-    <header className="sticky top-0 z-40 h-[var(--bar-h)] border-b border-line bg-bg/90 backdrop-blur-[14px]">
+    <header
+      data-field={onField || undefined}
+      className="sticky top-0 z-40 h-[var(--bar-h)] border-b border-line bg-bg/90 backdrop-blur-[14px] transition-[background-color,border-color] duration-200"
+    >
       <div className="flex h-full items-center justify-between gap-2 pr-2 pl-4 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           {inBook && (
@@ -106,6 +110,35 @@ export function Bar() {
       </div>
     </header>
   );
+}
+
+/** on the home page the bar sits on the hero's book-colour field until the field has scrolled away */
+function useOnField(home: boolean) {
+  const [on, setOn] = useState(home);
+  useEffect(() => {
+    const hero = home ? document.getElementById("home-hero") : null;
+    if (!hero) {
+      setOn(false);
+      return;
+    }
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      setOn(hero.getBoundingClientRect().bottom > 60);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [home]);
+  return on;
 }
 
 /** phones: one button at the right that opens learn, play, glossary, the theme and the source. */
