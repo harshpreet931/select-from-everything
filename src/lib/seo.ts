@@ -26,6 +26,7 @@ export function seoTitle(title: string, partN = 1) {
 export const partTitle = (p: Part) => seoTitle(p.title, p.n);
 
 export const homeTitle = `learn sql and databases, visually · ${site.name}`;
+export const homeSocial = "a free book that draws sql instead of describing it, on a real postgres in your browser.";
 export const homeDescription = `a free, visual book on sql and postgres: ${flat.length} interactive chapters from your first SELECT to indexes, MVCC and the WAL, with every query running in your browser.`;
 
 /** longest first. a description is the blurb plus the longest of these that keeps it within 160 characters */
@@ -69,7 +70,7 @@ export function partDescription(p: Part) {
 
 // ---- metadata -----------------------------------------------------------------
 
-const ogImage = (alt: string) => ({ url: "/opengraph-image", width: 1200, height: 630, alt, type: "image/png" });
+const ogImage = (alt: string) => ({ url: "/opengraph-image", width: 1200, height: 630, alt, type: "image/jpeg" });
 
 /**
  * full metadata for one page. next merges metadata shallowly, so a page that sets openGraph
@@ -82,6 +83,8 @@ export function pageMeta(o: {
   /** use the title as is, without the "· select * from everything" suffix (the home page) */
   absolute?: boolean;
   description: string;
+  /** a shorter line for share cards, which cut off past ~125 characters. defaults to description */
+  social?: string;
   type?: "website" | "article";
   image?: boolean;
   imageAlt?: string;
@@ -101,7 +104,7 @@ export function pageMeta(o: {
       siteName: site.name,
       locale: "en_US",
       title: full,
-      description: o.description,
+      description: o.social ?? o.description,
       ...(images ? { images } : {}),
       ...(o.type === "article" && o.article
         ? {
@@ -115,7 +118,7 @@ export function pageMeta(o: {
     twitter: {
       card: "summary_large_image",
       title: full,
-      description: o.description,
+      description: o.social ?? o.description,
       ...(images ? { images } : {}),
     },
   };

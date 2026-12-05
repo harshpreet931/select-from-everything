@@ -7,10 +7,10 @@ import { Footer } from "@/components/site/Footer";
 import { availableHrefs } from "@/lib/content";
 import { totalChapters, parts } from "@/content/curriculum";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { homeDescription, homeJsonLd, homeTitle, pageMeta } from "@/lib/seo";
+import { homeDescription, homeJsonLd, homeSocial, homeTitle, pageMeta } from "@/lib/seo";
 import s from "@/components/home/home.module.css";
 
-export const metadata: Metadata = pageMeta({ path: "/", title: homeTitle, absolute: true, description: homeDescription });
+export const metadata: Metadata = pageMeta({ path: "/", title: homeTitle, absolute: true, description: homeDescription, social: homeSocial });
 
 const rules: [string, React.ReactNode][] = [
   ["queries", "real. every snippet runs on postgres 18.6, right here in your browser."],
